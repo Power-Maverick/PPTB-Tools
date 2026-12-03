@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ERD Generator 2.0.7: raised the `follow-redirects` override to `^1.16.2` (shrinkwrap now pins 1.16.3) to clear high-severity advisory GHSA-mrwp-f3q8-3g9p, which affects 1.16.0 to 1.16.1.
 - Entity Field Catalog 1.1.7: updated `brace-expansion` 1.1.18 to 1.1.22 (high-severity advisories GHSA-qhr7-859c-m2p7 and GHSA-6j4f-fj2g-mc7p, plus moderate GHSA-q2hr-2g5m-vwhr), and dev-only `vite` 6.4.3 to 6.4.6 (GHSA-587h-7wmj-h5pm and others) and `source-map-js` 1.2.1 to 1.2.3 (GHSA-68fv-2mgg-jv7q) in `npm-shrinkwrap.json`.
 
+### Fixed
+- Plugin Registration 1.0.4: registering a plug-in package failed with 0x800608ad ("Export key attribute uniquename for component PluginPackage must start with a valid customization prefix") when the unique name used a publisher prefix other than the Default Solution's. The Register New Package dialog now asks for a solution, suggests a unique name with that solution's publisher prefix, checks the prefix before saving, and creates the package in that solution.
+
 ### Added
 - Data Migrator: selectable sources and up to five destinations, repeated playlist combinations, destination-specific system mappings, and final migration confirmation.
 - Initial monorepo structure with npm workspaces

@@ -138,6 +138,10 @@ Service Endpoints allow Dataverse to call external systems when events occur. Su
 - **Event Hub**: Azure Event Hub
 - **Event Grid**: Azure Event Grid
 
+### Plug-in Packages
+
+Choose **Register New Package** to upload a `.nupkg`. Pick the solution the package goes in: Dataverse requires the package's unique name to start with the customization prefix of that solution's publisher (for example `cust_ContosoPlugins`). The dialog suggests a name with the right prefix and warns before saving when the prefix doesn't match. Leaving the Default Solution selected uses the Default Solution publisher's prefix. Creating a package in another solution sends the `MSCRM.SolutionUniqueName` header, which needs Power Platform ToolBox 1.2.7 or later and asks for your consent the first time.
+
 ### Managed Identities
 
 A managed identity lets a plug-in get tokens for Azure resources (Key Vault, Storage, your own APIs) through `IManagedIdentityService`, with no secrets to store. Select an assembly or package and choose **Managed Identity** to link an identity, or to create, edit or delete one.

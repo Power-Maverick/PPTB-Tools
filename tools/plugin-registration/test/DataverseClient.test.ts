@@ -115,3 +115,43 @@ describe("DataverseClient registration", () => {
         })).rejects.toThrow("Failed to register step: Dataverse unavailable");
     });
 });
+
+describe("DataverseClient packages", () => {
+    it("creates a package in the chosen solution so its publisher prefix applies", async () => {
+        await client.createPackage("Rental Plugins", "cust_RentalPlugins", "1.0.0.0", "base64", "RentalPlatform");
+
+        expect(create).toHaveBeenCalledWith(
+            "pluginpackage",
+            { name: "Rental Plugins", uniquename: "cust_RentalPlugins", version: "1.0.0.0", content: "base64" },
+            "primary",
+            { "MSCRM.SolutionUniqueName": "RentalPlatform" },
+        );
+    });
+
+    it("sends no solution header when no solution is chosen", async () => {
+        await client.createPackage("Rental Plugins", "new_RentalPlugins", "1.0.0.0", "base64");
+
+        expect(create).toHaveBeenCalledWith(
+            "pluginpackage",
+            { name: "Rental Plugins", uniquename: "new_RentalPlugins", version: "1.0.0.0", content: "base64" },
+            "primary",
+        );
+    });
+
+    it("lists solutions with their publisher prefix, Default Solution first", async () => {
+        const queryData = vi.fn().mockResolvedValue({
+            value: [
+                { uniquename: "RentalPlatform", friendlyname: "Rental Platform", publisherid: { customizationprefix: "cust" } },
+                { uniquename: "Default", friendlyname: "Default Solution", publisherid: { customizationprefix: "new" } },
+                { uniquename: "NoPublisher", friendlyname: "No Publisher", publisherid: null },
+            ],
+        });
+        vi.stubGlobal("window", { dataverseAPI: { create, queryData } });
+
+        await expect(client.fetchPackageSolutions()).resolves.toEqual([
+            { uniquename: "Default", friendlyname: "Default Solution", prefix: "new", isDefault: true },
+            { uniquename: "RentalPlatform", friendlyname: "Rental Platform", prefix: "cust", isDefault: false },
+        ]);
+        expect(queryData.mock.calls[0][0]).toContain("$expand=publisherid($select=customizationprefix)");
+    });
+});

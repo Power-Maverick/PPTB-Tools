@@ -577,9 +577,9 @@ export default function App() {
     };
 
     // ── Plugin Package actions ──
-    const handleCreatePackage = async (name: string, uniquename: string, version: string, content: string) => {
+    const handleCreatePackage = async (name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string) => {
         try {
-            await client.createPackage(name, uniquename, version, content);
+            await client.createPackage(name, uniquename, version, content, solutionUniqueName);
             notify("Package registered successfully.");
             setShowRegisterPackage(false);
             void loadAll();
@@ -1777,7 +1777,7 @@ export default function App() {
             <RegisterPackageDialog
                 isOpen={showRegisterPackage}
                 isUpdate={false}
-                onRegister={(name, uniquename, version, content) => handleCreatePackage(name, uniquename, version, content)}
+                onRegister={(name, uniquename, version, content, solutionUniqueName) => handleCreatePackage(name, uniquename, version, content, solutionUniqueName)}
                 onClose={() => setShowRegisterPackage(false)}
             />
             <RegisterPackageDialog

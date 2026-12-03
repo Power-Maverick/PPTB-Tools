@@ -1,22 +1,22 @@
 import { useState, useRef, useEffect } from "react";
 import type { ChangeEvent } from "react";
 import type { PluginPackage } from "../models/interfaces";
+import { DataverseClient } from "../utils/DataverseClient";
+import { derivePackageUniqueName, validatePackageUniqueName } from "../utils/packageNaming";
+import type { PackageSolutionOption } from "../utils/packageNaming";
+
+const client = new DataverseClient();
 
 interface RegisterPackageDialogProps {
     isOpen: boolean;
     isUpdate: boolean;
     existingPackage?: PluginPackage;
-    onRegister: (name: string, uniquename: string, version: string, content: string) => Promise<void>;
+    /**
+     * solutionUniqueName is the solution to create the package in, or undefined for the Default Solution.
+     * It is only set when registering a new package.
+     */
+    onRegister: (name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string) => Promise<void>;
     onClose: () => void;
-}
-
-/** Derive a Dataverse-safe unique name from a display name (lowercase, replace spaces/hyphens with underscores). */
-function deriveUniqueName(name: string): string {
-    return name
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, "_")
-        .replace(/_+/g, "_")
-        .replace(/^_|_$/g, "");
 }
 
 export function RegisterPackageDialog({
@@ -32,6 +32,10 @@ export function RegisterPackageDialog({
     const [content, setContent] = useState("");
     const [saving, setSaving] = useState(false);
     const [fileError, setFileError] = useState("");
+    const [solutions, setSolutions] = useState<PackageSolutionOption[]>([]);
+    const [solutionUniqueName, setSolutionUniqueName] = useState("");
+    const [uniquenameTouched, setUniquenameTouched] = useState(false);
+    const [loadingSolutions, setLoadingSolutions] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -42,22 +46,38 @@ export function RegisterPackageDialog({
         setContent("");
         setSaving(false);
         setFileError("");
+        setSolutionUniqueName("");
+        setUniquenameTouched(false);
         if (fileRef.current) fileRef.current.value = "";
-    }, [isOpen, existingPackage]);
+        if (!isUpdate) {
+            let cancelled = false;
+            setLoadingSolutions(true);
+            client
+                .fetchPackageSolutions()
+                .then((list) => {
+                    if (cancelled) return;
+                    setSolutions(list);
+                    // Start on the Default Solution, which is where a package goes when none is chosen.
+                    setSolutionUniqueName(list.find((s) => s.isDefault)?.uniquename ?? "");
+                })
+                .catch((err: unknown) => !cancelled && setFileError(err instanceof Error ? err.message : String(err)))
+                .finally(() => !cancelled && setLoadingSolutions(false));
+            return () => { cancelled = true; };
+        }
+    }, [isOpen, isUpdate, existingPackage]);
+
+    const solution = solutions.find((s) => s.uniquename === solutionUniqueName);
+    const prefix = solution?.prefix ?? "";
+
+    // Keep the suggested unique name in step with the display name and prefix until the user types their own.
+    useEffect(() => {
+        if (!isOpen || isUpdate || uniquenameTouched) return;
+        setUniquename(derivePackageUniqueName(name, prefix));
+    }, [isOpen, isUpdate, uniquenameTouched, name, prefix]);
 
     if (!isOpen) return null;
 
-    const handleNameChange = (value: string) => {
-        // Capture the previously-derived unique name BEFORE updating state.
-        // Comparing against the current `name` (not the new `value`) tells us
-        // whether the user has manually edited `uniquename` since the last auto-derivation.
-        const previousDerived = deriveUniqueName(name);
-        setName(value);
-        // Auto-derive unique name only when creating and user hasn't manually edited it
-        if (!isUpdate && uniquename === previousDerived) {
-            setUniquename(deriveUniqueName(value));
-        }
-    };
+    const nameError = isUpdate || !uniquename.trim() ? null : validatePackageUniqueName(uniquename, solution, solutions);
 
     const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
         setFileError("");
@@ -81,9 +101,15 @@ export function RegisterPackageDialog({
         if (!content) { setFileError("Please select a .nupkg file."); return; }
         if (!name.trim()) { setFileError("Name is required."); return; }
         if (!version.trim()) { setFileError("Version is required."); return; }
+        if (!isUpdate) {
+            const error = validatePackageUniqueName(uniquename, solution, solutions);
+            if (error) { setFileError(error); return; }
+        }
         setSaving(true);
         try {
-            await onRegister(name.trim(), uniquename.trim() || deriveUniqueName(name.trim()), version.trim(), content);
+            // The Default Solution is used when no solution is named, so it isn't sent.
+            const target = isUpdate || !solution || solution.isDefault ? undefined : solution.uniquename;
+            await onRegister(name.trim(), uniquename.trim(), version.trim(), content, target);
         } finally {
             setSaving(false);
         }
@@ -113,7 +139,7 @@ export function RegisterPackageDialog({
                                 type="text"
                                 className="form-input"
                                 value={name}
-                                onChange={(e) => handleNameChange(e.target.value)}
+                                onChange={(e) => setName(e.target.value)}
                                 placeholder="e.g. Contoso Plugins Package"
                             />
                         </div>
@@ -122,6 +148,22 @@ export function RegisterPackageDialog({
                         <div className="form-row">
                             <label className="form-label">Display Name</label>
                             <span className="prop-value">{existingPackage?.name}</span>
+                        </div>
+                    )}
+                    {!isUpdate && (
+                        <div className="form-row">
+                            <label className="form-label">Solution *</label>
+                            <select className="form-select" value={solutionUniqueName} onChange={(e) => setSolutionUniqueName(e.target.value)} disabled={loadingSolutions}>
+                                {!solutions.some((s) => s.isDefault) && <option value="">(None)</option>}
+                                {solutions.map((s) => (
+                                    <option key={s.uniquename} value={s.uniquename}>
+                                        {`${s.isDefault ? "Default Solution" : s.friendlyname} (${s.prefix}_)`}
+                                    </option>
+                                ))}
+                            </select>
+                            <div className="form-hint">
+                                The package is created in this solution, and its unique name must start with the prefix of the solution's publisher.
+                            </div>
                         </div>
                     )}
                     <div className="form-row">
@@ -135,10 +177,11 @@ export function RegisterPackageDialog({
                                 type="text"
                                 className="form-input"
                                 value={uniquename}
-                                onChange={(e) => setUniquename(e.target.value)}
-                                placeholder="e.g. contoso_ContosoPluginsPackage"
+                                onChange={(e) => { setUniquenameTouched(true); setUniquename(e.target.value); }}
+                                placeholder={`e.g. ${prefix || "contoso"}_ContosoPluginsPackage`}
                             />
                         )}
+                        {nameError && <div className="form-hint form-hint-error">{nameError}</div>}
                     </div>
                     <div className="form-row">
                         <label className="form-label">Version *</label>
@@ -167,7 +210,7 @@ export function RegisterPackageDialog({
                     <button
                         className="btn-primary"
                         onClick={() => void handleSubmit()}
-                        disabled={saving || !content}
+                        disabled={saving || !content || loadingSolutions}
                     >
                         {saving ? "Saving…" : isUpdate ? "Update" : "Register"}
                     </button>
