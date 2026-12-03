@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plugin Registration 1.0.4: registering a plug-in package failed with 0x800608ad ("Export key attribute uniquename for component PluginPackage must start with a valid customization prefix") when the unique name used a publisher prefix other than the Default Solution's. The Register New Package dialog now asks for a solution, suggests a unique name with that solution's publisher prefix, checks the prefix before saving, and creates the package in that solution.
 
 ### Added
+- Security Role Comparator 2.1.0: compare roles across up to five Dataverse environments, a toggle to show parent (root) roles only, and search in the role pickers.
 - Data Migrator: selectable sources and up to five destinations, repeated playlist combinations, destination-specific system mappings, and final migration confirmation.
 - Initial monorepo structure with npm workspaces
 - ERD Generator package (`@dvdt-tools/erd-generator`)
