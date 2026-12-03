@@ -1,5 +1,14 @@
 import type { ManagedIdentity, ManagedIdentityInput, PluginAssembly, PluginPackage, PluginType, ProcessingStep, SdkMessage, SdkMessageFilter, SolutionOption, StepImage, ServiceEndpoint } from "../models/interfaces";
 import { MI_CREDENTIAL_SOURCE_MANAGED } from "../models/interfaces";
+import type { PackageSolutionOption } from "./packageNaming";
+
+/** dataverseAPI.create with the additional headers argument (PPTB 1.2.7+). */
+type CreateWithHeaders = (
+  entityLogicalName: string,
+  record: Record<string, unknown>,
+  connectionTarget?: "primary" | "secondary",
+  additionalHeaders?: Record<string, string>,
+) => Promise<{ id: string }>;
 
 const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -348,17 +357,53 @@ export class DataverseClient {
     }
   }
 
-  async createPackage(name: string, uniquename: string, version: string, content: string): Promise<string> {
+  /**
+   * Creates a plug-in package. Dataverse checks the unique name against the prefix of the publisher of
+   * the solution the package is created in, so the solution is named on the request with the
+   * MSCRM.SolutionUniqueName header, which also adds the package to that solution. Without it the
+   * Default Solution's publisher applies.
+   */
+  async createPackage(name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string): Promise<string> {
     try {
-      const result = await window.dataverseAPI.create(
-        "pluginpackage",
-        { name, uniquename, version, content },
-        "primary",
-      );
+      // The pinned @pptb/types predates the headers argument, which PPTB 1.2.7 and later accept.
+      const create = window.dataverseAPI.create as unknown as CreateWithHeaders;
+      const record = { name, uniquename, version, content };
+      const result = solutionUniqueName
+        ? await create("pluginpackage", record, "primary", { "MSCRM.SolutionUniqueName": solutionUniqueName })
+        : await create("pluginpackage", record, "primary");
       return result.id;
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to create package: ${msg}`);
+    }
+  }
+
+  /**
+   * Solutions a new package can go in: unmanaged, visible solutions and the Default Solution, each with
+   * its publisher's customization prefix. The Default Solution comes first.
+   */
+  async fetchPackageSolutions(): Promise<PackageSolutionOption[]> {
+    try {
+      const response = await window.dataverseAPI.queryData(
+        "solutions?$select=uniquename,friendlyname&$filter=ismanaged eq false and isvisible eq true&$expand=publisherid($select=customizationprefix)&$orderby=friendlyname",
+        "primary",
+      );
+      const options = (response.value as Record<string, unknown>[])
+        .map((s) => {
+          const uniquename = s["uniquename"] as string;
+          const publisher = s["publisherid"] as Record<string, unknown> | null | undefined;
+          return {
+            uniquename,
+            friendlyname: (s["friendlyname"] as string) || uniquename,
+            prefix: (publisher?.["customizationprefix"] as string | undefined) ?? "",
+            isDefault: uniquename === "Default",
+          };
+        })
+        .filter((s) => s.prefix);
+      return [...options.filter((s) => s.isDefault), ...options.filter((s) => !s.isDefault)];
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to fetch solutions: ${msg}`);
     }
   }
 
