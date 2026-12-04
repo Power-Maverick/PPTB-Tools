@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-data-migrator",
     "displayName": "Data Migrator",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "description": "Migrate data from one Dataverse environment to another with auto-mapping and smart operations",
     "icon": "icons/dataMigrator.svg",
     "contributors": [
@@ -34,13 +34,11 @@
         "test": "vitest run",
         "dev": "vite",
         "preview": "vite preview",
-        "finalize-package": "npm shrinkwrap",
         "version-stable": "npm version patch --no-git-tag-version",
         "publish-package": "npm run build && npm publish --access public"
     },
     "files": [
         "dist",
-        "npm-shrinkwrap.json",
         "pptb.config.json"
     ],
     "keywords": [
