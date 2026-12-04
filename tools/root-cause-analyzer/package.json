@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-root-cause-analyzer",
     "displayName": "Root Cause Analyzer",
-    "version": "2.0.3",
+    "version": "2.0.4",
     "description": "Trace every plugin, flow and change that touched a record — and pinpoint why it's wrong.",
     "icon": "icons/rootCauseAnalyzer.svg",
     "contributors": [
@@ -35,13 +35,11 @@
         "validate": "pptb-validate",
         "dev": "vite",
         "preview": "vite preview",
-        "finalize-package": "npm shrinkwrap",
         "version-stable": "npm version patch --no-git-tag-version",
         "publish-package": "npm run build && npm publish --access public"
     },
     "files": [
         "dist",
-        "npm-shrinkwrap.json",
         "pptb.config.json"
     ],
     "keywords": [
