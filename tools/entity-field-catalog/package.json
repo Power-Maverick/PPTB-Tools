@@ -11,6 +11,11 @@
     }
   ],
   "license": "GPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Power-Maverick/PPTB-Tools.git",
+    "directory": "tools/entity-field-catalog"
+  },
   "configurations": {
     "repository": "https://github.com/Power-Maverick/PPTB-Tools/tree/main/tools/entity-field-catalog",
     "readmeUrl": "https://raw.githubusercontent.com/Power-Maverick/PPTB-Tools/refs/heads/main/tools/entity-field-catalog/README.md"

@@ -90,11 +90,11 @@ npm run preview
 
 ### Publishing
 
-The [Publish Data Migrator workflow](../../.github/workflows/publish-data-migrator.yml) installs dependencies, builds, tests, and publishes `@power-maverick/tool-data-migrator` publicly to npm when a pull request containing changes under `tools/data-migrator/` is merged into `main`, or when manually dispatched on `main`. Pull requests that change only other paths do not trigger this workflow. Update the package version before merging a release if that version already exists on npm; npm does not allow publishing the same version twice.
+The [Publish Tools workflow](../../.github/workflows/publish-tools.yml) builds, tests, and publishes `@power-maverick/tool-data-migrator` publicly to npm when changes under `tools/` reach `main` and this package's version is not on npm yet. A merge that leaves the version unchanged publishes nothing, so bump the version in `package.json` to release.
 
-To publish manually, open GitHub **Actions > Publish Data Migrator > Run workflow**, select **main**, and click **Run workflow**. Manual runs on other branches skip the publish job.
+To publish manually, open GitHub **Actions > Publish Tools > Run workflow**, select **main**, enter `data-migrator` as the tool, and click **Run workflow**. Manual runs on other branches skip the publish job.
 
-Configure an npm trusted publisher for this package using the `Power-Maverick/PPTB-Tools` repository and the `publish-data-migrator.yml` workflow filename. The workflow uses OIDC rather than a stored npm token.
+Configure an npm trusted publisher for this package using the `Power-Maverick/PPTB-Tools` repository and the `publish-tools.yml` workflow filename. The workflow uses OIDC rather than a stored npm token.
 
 Keep the top-level `repository.url` in [package.json](./package.json) set to `git+https://github.com/Power-Maverick/PPTB-Tools.git`, with `repository.directory` set to `tools/data-migrator`. npm verifies this repository against GitHub Actions provenance; `configurations.repository` is separate PPTB metadata and does not satisfy that check. A missing or mismatched npm repository URL causes an `E422` provenance verification failure.
 

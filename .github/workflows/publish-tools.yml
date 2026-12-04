@@ -1,0 +1,138 @@
+name: Publish Tools
+
+# Publishes every tool under tools/ to npm when it lands on main with a version
+# that is not on npm yet. A merge that leaves a tool's version unchanged
+# publishes nothing for that tool.
+#
+# A tool that gets its own workflow (.github/workflows/publish-<tool>.yml) is
+# skipped here, so nothing is published twice.
+#
+# Uses npm trusted publishing (OIDC).
+# Each package needs a trusted publisher on npmjs.com pointing at
+# Power-Maverick/PPTB-Tools and this file name: publish-tools.yml.
+
+on:
+    push:
+        branches:
+            - main
+        paths:
+            - "tools/**"
+    workflow_dispatch:
+        inputs:
+            tool:
+                description: "Folder name under tools/ to publish (leave empty to check all tools)"
+                required: false
+                default: ""
+
+permissions:
+    contents: read
+
+concurrency:
+    group: publish-tools
+    cancel-in-progress: false
+
+jobs:
+    detect:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        outputs:
+            tools: ${{ steps.find.outputs.tools }}
+        steps:
+            - uses: actions/checkout@v6
+
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: "24"
+                  registry-url: "https://registry.npmjs.org"
+                  package-manager-cache: false
+
+            - name: Find tools whose version is not on npm yet
+              id: find
+              env:
+                  INPUT_TOOL: ${{ github.event.inputs.tool }}
+              run: |
+                  set -euo pipefail
+                  selected=()
+                  for dir in tools/*/; do
+                    tool="$(basename "$dir")"
+                    [ -f "$dir/package.json" ] || continue
+                    if [ -n "$INPUT_TOOL" ] && [ "$INPUT_TOOL" != "$tool" ]; then
+                      continue
+                    fi
+                    if [ -f ".github/workflows/publish-$tool.yml" ]; then
+                      echo "::notice::$tool has its own publish workflow, skipping"
+                      continue
+                    fi
+                    name="$(node -p "require('./${dir}package.json').name")"
+                    version="$(node -p "require('./${dir}package.json').version")"
+                    is_private="$(node -p "Boolean(require('./${dir}package.json').private)")"
+                    if [ "$is_private" = "true" ]; then
+                      echo "$tool is private, skipping"
+                      continue
+                    fi
+                    if ! npm view "$name" name >/dev/null 2>&1; then
+                      echo "::warning::$name is not on npm yet. Publish the first version by hand, then add the trusted publisher."
+                      continue
+                    fi
+                    if [ "$(npm view "$name@$version" version 2>/dev/null || true)" = "$version" ]; then
+                      echo "$name@$version is already on npm, skipping"
+                      continue
+                    fi
+                    echo "$name@$version will be published"
+                    selected+=("$tool")
+                  done
+                  if [ -n "$INPUT_TOOL" ] && [ ${#selected[@]} -eq 0 ]; then
+                    echo "::notice::Nothing to publish for $INPUT_TOOL"
+                  fi
+                  if [ ${#selected[@]} -eq 0 ]; then
+                    echo "tools=[]" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "tools=$(printf '%s\n' "${selected[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+                  fi
+
+    publish:
+        needs: detect
+        if: needs.detect.outputs.tools != '[]'
+        runs-on: ubuntu-latest
+        permissions:
+            id-token: write # Required for OIDC
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                tool: ${{ fromJSON(needs.detect.outputs.tools) }}
+        defaults:
+            run:
+                working-directory: tools/${{ matrix.tool }}
+        steps:
+            - uses: actions/checkout@v6
+
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: "24"
+                  registry-url: "https://registry.npmjs.org"
+                  package-manager-cache: false # never use caching in release builds
+
+            - name: Record version
+              id: version
+              run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+            - run: npm ci
+
+            # --ignore-scripts skips prebuild/postbuild hooks, so a hook that
+            # bumps the version cannot change what gets published.
+            - run: npm run build --ignore-scripts
+
+            - run: npm test --if-present
+
+            - name: Check the version did not change during the build
+              env:
+                  EXPECTED: ${{ steps.version.outputs.version }}
+              run: |
+                  actual="$(node -p "require('./package.json').version")"
+                  if [ "$actual" != "$EXPECTED" ]; then
+                    echo "::error::Version changed from $EXPECTED to $actual during the build. Bump the version in git instead."
+                    exit 1
+                  fi
+
+            - run: npm publish --access public --ignore-scripts
