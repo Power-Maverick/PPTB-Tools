@@ -74,11 +74,11 @@ npm run preview
 
 ### Publishing
 
-The [Publish Plugin Registration workflow](../../.github/workflows/publish-plugin-registration.yml) installs dependencies, builds, tests, and publishes `@power-maverick/tool-plugin-registration` publicly to npm when a pull request containing changes under `tools/plugin-registration/` is merged into `main`, or when manually dispatched on `main`. Update the package version before merging a release if that version already exists on npm.
+The [Publish Tools workflow](../../.github/workflows/publish-tools.yml) builds, tests, and publishes `@power-maverick/tool-plugin-registration` publicly to npm when changes under `tools/` reach `main` and this package's version is not on npm yet. A merge that leaves the version unchanged publishes nothing, so bump the version in `package.json` to release.
 
-To publish manually, open GitHub **Actions > Publish Plugin Registration > Run workflow**, select **main**, and click **Run workflow**. Manual runs on other branches skip the publish job.
+To publish manually, open GitHub **Actions > Publish Tools > Run workflow**, select **main**, enter `plugin-registration` as the tool, and click **Run workflow**. Manual runs on other branches skip the publish job.
 
-Configure an npm trusted publisher for this package using the `Power-Maverick/PPTB-Tools` repository and the `publish-plugin-registration.yml` workflow filename. The workflow uses OIDC rather than a stored npm token.
+Configure an npm trusted publisher for this package using the `Power-Maverick/PPTB-Tools` repository and the `publish-tools.yml` workflow filename. The workflow uses OIDC rather than a stored npm token.
 
 Keep the top-level `repository.url` in [package.json](./package.json) set to `git+https://github.com/Power-Maverick/PPTB-Tools.git`, with `repository.directory` set to `tools/plugin-registration`. npm verifies this repository against GitHub Actions provenance; `configurations.repository` is separate PPTB metadata and does not satisfy that check. A missing or mismatched npm repository URL causes an `E422` provenance verification failure.
 

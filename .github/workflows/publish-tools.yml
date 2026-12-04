@@ -4,11 +4,10 @@ name: Publish Tools
 # that is not on npm yet. A merge that leaves a tool's version unchanged
 # publishes nothing for that tool.
 #
-# Tools that have their own workflow (.github/workflows/publish-<tool>.yml,
-# e.g. Plugin Registration and Data Migrator) are skipped here, so nothing is
-# published twice.
+# A tool that gets its own workflow (.github/workflows/publish-<tool>.yml) is
+# skipped here, so nothing is published twice.
 #
-# Uses npm trusted publishing (OIDC), same as publish-plugin-registration.yml.
+# Uses npm trusted publishing (OIDC).
 # Each package needs a trusted publisher on npmjs.com pointing at
 # Power-Maverick/PPTB-Tools and this file name: publish-tools.yml.
 
