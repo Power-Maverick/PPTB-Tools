@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All tools: replaced `npm-shrinkwrap.json` with `package-lock.json` (resolved dependency versions unchanged; Security Role Comparator's lockfile is resynced with its `package.json`), dropped the `finalize-package` script and the shrinkwrap entry in `files`, and bumped each tool's patch version to release through the Publish Tools workflow: Data Migrator 2.0.2, Dataverse Trace Analyzer 1.1.2, Entity Field Catalog 1.1.8, ERD Generator 2.0.8, PCF Builder 1.0.5, Plugin Registration 1.0.5, Root Cause Analyzer 2.0.4, Security Role Comparator 2.1.1, Solution Dependency Analyzer 0.0.4, View Layout Copier 2.0.13.
 
 ### Security
+- ERD Generator 2.0.8: raised the `dompurify` override to `^3.5.1` (lockfile now pins 3.5.1) to clear high-severity advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j, which affect 3.4.18 and earlier.
 - ERD Generator 2.0.7: raised the `follow-redirects` override to `^1.16.2` (shrinkwrap now pins 1.16.3) to clear high-severity advisory GHSA-mrwp-f3q8-3g9p, which affects 1.16.0 to 1.16.1.
 - Entity Field Catalog 1.1.7: updated `brace-expansion` 1.1.18 to 1.1.22 (high-severity advisories GHSA-qhr7-859c-m2p7 and GHSA-6j4f-fj2g-mc7p, plus moderate GHSA-q2hr-2g5m-vwhr), and dev-only `vite` 6.4.3 to 6.4.6 (GHSA-587h-7wmj-h5pm and others) and `source-map-js` 1.2.1 to 1.2.3 (GHSA-68fv-2mgg-jv7q) in `npm-shrinkwrap.json`.
 
