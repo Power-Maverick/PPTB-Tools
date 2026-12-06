@@ -12,6 +12,11 @@
             "url": "https://github.com/Power-Maverick"
         }
     ],
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Power-Maverick/PPTB-Tools.git",
+        "directory": "tools/copilot-studio-cost-analyzer"
+    },
     "configurations": {
         "repository": "https://github.com/Power-Maverick/PPTB-Tools/tree/main/tools/copilot-studio-cost-analyzer",
         "readmeUrl": "https://raw.githubusercontent.com/Power-Maverick/PPTB-Tools/refs/heads/main/tools/copilot-studio-cost-analyzer/README.md"
