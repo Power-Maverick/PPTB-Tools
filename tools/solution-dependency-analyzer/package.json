@@ -1,7 +1,7 @@
 {
   "name": "@power-maverick/tool-solution-dependency-analyzer",
   "displayName": "Solution Dependency Analyzer",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Analyze and visualize solution dependencies with circular dependency detection",
   "icon": "icons/dependencyAnalyzer.svg",
   "contributors": [
@@ -11,6 +11,11 @@
     }
   ],
   "license": "GPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Power-Maverick/PPTB-Tools.git",
+    "directory": "tools/solution-dependency-analyzer"
+  },
   "configurations": {
     "repository": "https://github.com/Power-Maverick/PPTB-Tools/tree/main/tools/solution-dependency-analyzer",
     "readmeUrl": "https://raw.githubusercontent.com/Power-Maverick/PPTB-Tools/refs/heads/main/tools/solution-dependency-analyzer/README.md"
@@ -21,13 +26,11 @@
     "typecheck": "tsc --noEmit",
     "dev": "vite",
     "preview": "vite preview",
-    "finalize-package": "npm shrinkwrap",
     "version-stable": "npm version patch --no-git-tag-version",
     "publish-package": "npm run build && npm run version-stable && npm publish --access public"
   },
   "files": [
-    "dist",
-    "npm-shrinkwrap.json"
+    "dist"
   ],
   "keywords": [
     "dataverse",

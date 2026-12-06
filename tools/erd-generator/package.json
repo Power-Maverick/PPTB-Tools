@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-erd-generator",
     "displayName": "ERD Generator",
-    "version": "2.0.6",
+    "version": "2.0.8",
     "description": "Graph-first Dataverse ERD editor with in-memory schema diffs, session sharing, and multi-format export",
     "icon": "icons/erdGenerator.svg",
     "contributors": [
@@ -11,6 +11,11 @@
         }
     ],
     "license": "GPL-2.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Power-Maverick/PPTB-Tools.git",
+        "directory": "tools/erd-generator"
+    },
     "configurations": {
         "repository": "https://github.com/Power-Maverick/PPTB-Tools/tree/main/tools/erd-generator",
         "readmeUrl": "https://raw.githubusercontent.com/Power-Maverick/PPTB-Tools/refs/heads/main/tools/erd-generator/README.md"
@@ -30,13 +35,11 @@
         "dev": "vite",
         "preview": "vite preview",
         "typecheck": "tsc -b",
-        "finalize-package": "npm shrinkwrap",
         "version-stable": "npm version patch --no-git-tag-version",
         "publish-package": "npm run build && npm publish --access public"
     },
     "files": [
-        "dist",
-        "npm-shrinkwrap.json"
+        "dist"
     ],
     "keywords": [
         "dataverse",
@@ -66,8 +69,8 @@
         "vite": "^6.4.5"
     },
     "overrides": {
-        "dompurify": "^3.4.17",
-        "follow-redirects": "^1.16.1",
+        "dompurify": "^3.5.1",
+        "follow-redirects": "^1.16.2",
         "katex": "^0.18.2"
     }
 }
