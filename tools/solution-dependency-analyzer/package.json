@@ -1,7 +1,7 @@
 {
   "name": "@power-maverick/tool-solution-dependency-analyzer",
   "displayName": "Solution Dependency Analyzer",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Analyze and visualize solution dependencies with circular dependency detection",
   "icon": "icons/dependencyAnalyzer.svg",
   "contributors": [
@@ -44,7 +44,7 @@
   ],
   "author": "Power Maverick",
   "dependencies": {
-    "@fluentui/react-components": "^9.56.2",
+    "@fluentui/react-components": "^9.75.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
