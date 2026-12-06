@@ -47,6 +47,8 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.COMBINE_PRS_TOKEN || github.token }}
                   BASE_BRANCH: ${{ github.event.repository.default_branch }}
+                  # Each tool publishes by its version, so bump it with its dependencies.
+                  BUMP_VERSION: patch
               run: |
                   git config user.name "github-actions[bot]"
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
