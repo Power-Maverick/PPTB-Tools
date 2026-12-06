@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-data-migrator",
     "displayName": "Data Migrator",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "description": "Migrate data from one Dataverse environment to another with auto-mapping and smart operations",
     "icon": "icons/dataMigrator.svg",
     "contributors": [
@@ -53,7 +53,7 @@
     "author": "Power Maverick",
     "dependencies": {
         "@fluentui/react-components": "^9.56.2",
-        "@fluentui/react-icons": "^2.0.264",
+        "@fluentui/react-icons": "^2.0.345",
         "react": "^18.3.1",
         "react-dom": "^18.3.1"
     },

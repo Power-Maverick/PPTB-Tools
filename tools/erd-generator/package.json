@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-erd-generator",
     "displayName": "ERD Generator",
-    "version": "2.0.8",
+    "version": "2.0.9",
     "description": "Graph-first Dataverse ERD editor with in-memory schema diffs, session sharing, and multi-format export",
     "icon": "icons/erdGenerator.svg",
     "contributors": [
@@ -53,7 +53,7 @@
     "dependencies": {
         "@types/plantuml-encoder": "^1.4.2",
         "@xyflow/react": "^12.11.2",
-        "axios": "^1.7.9",
+        "axios": "^1.21.1",
         "html-to-image": "^1.11.13",
         "mermaid": "^11.4.1",
         "plantuml-encoder": "^1.4.0",
