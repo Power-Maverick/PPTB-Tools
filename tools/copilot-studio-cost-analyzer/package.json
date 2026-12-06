@@ -1,6 +1,6 @@
 {
     "name": "@power-maverick/tool-copilot-studio-cost-analyzer",
-    "version": "0.1.2",
+    "version": "0.1.5",
     "displayName": "Copilot Studio Cost & Usage Analyzer",
     "description": "Analyze Copilot Studio agent credit consumption, capacity reports, and related Azure costs.",
     "icon": "icons/copilotStudioCostAnalyzer.svg",
