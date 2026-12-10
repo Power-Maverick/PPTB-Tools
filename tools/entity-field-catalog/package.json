@@ -1,7 +1,7 @@
 {
   "name": "@power-maverick/tool-entity-field-catalog",
   "displayName": "Entity Field Catalog",
-  "version": "1.1.8",
+  "version": "1.1.10",
   "description": "Export entity and field metadata from Dataverse solutions to Excel with custom columns",
   "icon": "icons/fieldCatalog.svg",
   "contributors": [
@@ -46,7 +46,7 @@
   "author": "Power Maverick",
   "dependencies": {
     "@fluentui/react-components": "^9.56.2",
-    "@fluentui/react-icons": "^2.0.264",
+    "@fluentui/react-icons": "^2.0.347",
     "exceljs": "4.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

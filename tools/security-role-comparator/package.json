@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-security-role-comparator",
     "displayName": "Security Role Comparator",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "description": "Compare one security role against up to 5 other roles across up to 5 Dataverse environments",
     "icon": "icons/securityRoleComparator.svg",
     "contributors": [
@@ -56,7 +56,7 @@
     "author": "Power Maverick",
     "dependencies": {
         "@fluentui/react-components": "^9.56.2",
-        "@fluentui/react-icons": "^2.0.264",
+        "@fluentui/react-icons": "^2.0.347",
         "react": "^18.3.1",
         "react-dom": "^18.3.1"
     },
