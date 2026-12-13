@@ -31,7 +31,7 @@ Compare one security role against multiple other roles across up to five Dataver
 - ✅ Compare base role against up to 5 other roles simultaneously
 - ✅ Compare roles across up to 5 linked Dataverse environments
 - ✅ Searchable base and comparison role selectors
-- ✅ Parent-role-only selector filter, enabled by default
+- ✅ Top-level roles by default, with optional per-business-unit loading
 - ✅ Category grouping (Tables, Miscellaneous, Privacy Related)
 - ✅ Accurate privilege mapping from entity metadata
 - ✅ Depth icons for visual permission levels
@@ -88,7 +88,9 @@ npm run preview
 3. Install the tool in Power Platform ToolBox through the UI
 
 4. Use Security Role Comparator:
-    - Leave **Parent roles only** enabled to hide business-unit child copies, or turn it off to show every role
+    - By default, only top-level roles are loaded, hiding business-unit child copies
+    - Enable **Load roles per business unit**, then select a business unit for each environment to load only its roles
+    - Turn the option off to return to top-level roles; selections unavailable in the new scope are cleared
     - When multiple environments are linked, choose an environment above each base or comparison role selector
     - Select a base role
     - Choose up to 5 comparison roles

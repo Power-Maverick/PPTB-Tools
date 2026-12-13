@@ -113,6 +113,8 @@ interface ConnectedEnvironment {
     slot: number;
     connector: DataverseConnector;
     roles: SecurityRole[];
+    businessUnits: { businessunitid: string; name: string }[];
+    businessUnitId: string;
 }
 
 interface ComparedRole {
@@ -386,11 +388,14 @@ export default function App() {
             const loadedEnvironments = await Promise.all(
                 connectedSlots.map(async ({ connection, slot }): Promise<ConnectedEnvironment> => {
                     const connector = new DataverseConnector(connection.url, slot);
+                    const businessUnitId = environments.find((environment) => environment.connection.id === connection.id)?.businessUnitId ?? "";
                     return {
                         connection,
                         slot,
                         connector,
-                        roles: await connector.fetchRoles(undefined, parentRolesOnly),
+                        roles: parentRolesOnly || businessUnitId ? await connector.fetchRoles(undefined, parentRolesOnly, businessUnitId || undefined) : [],
+                        businessUnits: parentRolesOnly ? [] : await connector.fetchBusinessUnits(),
+                        businessUnitId: parentRolesOnly ? "" : businessUnitId,
                     };
                 }),
             );
@@ -407,7 +412,7 @@ export default function App() {
             initializedRef.current = loadedEnvironments.some((environment) => environment.roles.length > 0);
 
             if (!initializedRef.current) {
-                setError("No security roles were found in the connected environment.");
+                setError(parentRolesOnly ? "No security roles were found in the connected environment." : "Select a business unit to load its security roles.");
             }
 
             return { selections: resolvedSelections, environments: loadedEnvironments };
@@ -474,7 +479,9 @@ export default function App() {
                     environment.connector.clearRoleCache();
                     return {
                         ...environment,
-                        roles: await environment.connector.fetchRoles(undefined, checked),
+                        roles: checked ? await environment.connector.fetchRoles() : [],
+                        businessUnits: checked ? [] : await environment.connector.fetchBusinessUnits(),
+                        businessUnitId: "",
                     };
                 }),
             );
@@ -492,6 +499,32 @@ export default function App() {
             setParentRolesOnly(!checked);
             setError(err.message || "Failed to load security roles");
             await DataverseConnector.showMessage("Error", err.message || "Failed to load security roles", "error");
+        } finally {
+            setLoadingRoles(false);
+        }
+    };
+
+    const loadBusinessUnitRoles = async (environmentId: string, businessUnitId: string) => {
+        setLoadingRoles(true);
+        setError("");
+        try {
+            const environment = environments.find(({ connection }) => connection.id === environmentId);
+            if (!environment) return;
+            const roles = businessUnitId ? await environment.connector.fetchRoles(undefined, false, businessUnitId) : [];
+            const reloadedEnvironments = environments.map((candidate) =>
+                candidate.connection.id === environmentId ? { ...candidate, roles, businessUnitId } : candidate,
+            );
+            setEnvironments(reloadedEnvironments);
+            applySelectionDefaults(getSelectionDefaults(reloadedEnvironments, {
+                version: 2,
+                baseEnvironmentId,
+                baseRoleId,
+                compareEnvironmentIds,
+                compareRoleIds,
+            }));
+            if (businessUnitId && roles.length === 0) setError("No security roles were found in the selected business unit.");
+        } catch (err: any) {
+            setError(err.message || "Failed to load business-unit roles");
         } finally {
             setLoadingRoles(false);
         }
@@ -824,11 +857,28 @@ export default function App() {
 
                     <div className="selector-actions">
                         <Switch
-                            checked={parentRolesOnly}
-                            onChange={(_, data) => void setParentRoleFilter(data.checked)}
-                            label="Parent roles only"
+                            checked={!parentRolesOnly}
+                            onChange={(_, data) => void setParentRoleFilter(!data.checked)}
+                            label="Load roles per business unit"
                             disabled={loadingEnvironment || loadingRoles}
                         />
+                        {!parentRolesOnly && environments.map((environment) => (
+                            <select
+                                key={environment.connection.id}
+                                className="environment-select"
+                                value={environment.businessUnitId}
+                                onChange={(event) => void loadBusinessUnitRoles(environment.connection.id, event.target.value)}
+                                disabled={loadingEnvironment || loadingRoles}
+                                aria-label={`Business unit for ${environment.connection.name}`}
+                            >
+                                <option value="">Select business unit · {environment.connection.name}</option>
+                                {environment.businessUnits.map((businessUnit) => (
+                                    <option key={businessUnit.businessunitid} value={businessUnit.businessunitid}>
+                                        {businessUnit.name}
+                                    </option>
+                                ))}
+                            </select>
+                        ))}
                         {loadingEnvironment || loadingRoles ? (
                             <Spinner size="tiny" label="Loading selections…" labelPosition="after" />
                         ) : (
