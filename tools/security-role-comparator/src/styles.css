@@ -64,7 +64,7 @@ body {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    overflow: hidden;
+    overflow: auto;
     padding: 10px 12px 8px;
     gap: 8px;
 }
@@ -85,11 +85,12 @@ body {
     overflow: visible;
 }
 
-.selector-row {
-    display: flex;
-    align-items: flex-end;
+.selector-row,
+.business-unit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    align-items: end;
     gap: 12px;
-    flex-wrap: wrap;
     width: 100%;
     min-width: 0;
 }
@@ -110,13 +111,13 @@ body {
     padding-bottom: 2px;
 }
 
-.role-selector-group {
+.role-selector-group,
+.business-unit-field {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    min-width: 140px;
-    max-width: 300px;
-    flex: 1 1 180px;
+    min-width: 0;
+    padding-right: 26px;
 }
 
 .solution-selector-group {
@@ -192,13 +193,14 @@ body.dark-theme .set-base-link {
     min-width: 0 !important;
     max-width: 100%;
     box-sizing: border-box;
-    font-size: 11px;
+    min-height: 32px;
+    font-size: 12px;
 }
 
 .role-combobox input,
 .role-option,
 .role-option * {
-    font-size: 11px !important;
+    font-size: 12px !important;
 }
 
 .compare-select-row {
@@ -215,6 +217,11 @@ body.dark-theme .set-base-link {
 }
 
 .remove-slot-btn {
+    position: absolute;
+    right: -26px;
+    width: 22px;
+    height: 22px;
+    justify-content: center;
     background: none;
     border: none;
     cursor: pointer;
@@ -225,6 +232,7 @@ body.dark-theme .set-base-link {
     border-radius: 4px;
     transition: color 0.15s;
     flex-shrink: 0;
+    font-size: 18px;
 }
 
 .remove-slot-btn:hover {
@@ -232,12 +240,7 @@ body.dark-theme .set-base-link {
 }
 
 .compare-slots {
-    display: flex;
-    gap: 8px;
-    flex-wrap: nowrap;
-    align-items: flex-end;
-    flex: 1 1 auto;
-    min-width: 0;
+    display: contents;
 }
 
 .field-note,
@@ -263,6 +266,9 @@ body.dark-theme .set-base-link {
     margin-bottom: 0;
     transition: border-color 0.15s, color 0.15s;
     white-space: nowrap;
+    min-height: 32px;
+    flex-shrink: 0;
+    justify-self: start;
 }
 
 .add-slot-btn:hover:not(:disabled) {
@@ -274,8 +280,37 @@ body.dark-theme .set-base-link {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.business-unit-switch {
     flex-shrink: 0;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.role-scope {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.business-unit-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.business-unit-select {
+    min-height: 32px;
+    font-size: 12px;
+}
+
+.selector-actions .compare-action {
     margin-left: auto;
+    flex-shrink: 0;
 }
 
 /* ───────────── Error bar ───────────── */
@@ -378,6 +413,7 @@ body.dark-theme .set-base-link {
 /* ───────────── Comparison table ───────────── */
 .table-container {
     flex: 1;
+    min-height: 200px;
     overflow: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);

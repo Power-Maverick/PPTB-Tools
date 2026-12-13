@@ -31,6 +31,7 @@ Compare one security role against multiple other roles across up to five Dataver
 - ✅ Compare base role against up to 5 other roles simultaneously
 - ✅ Compare roles across up to 5 linked Dataverse environments
 - ✅ Searchable base and comparison role selectors
+- ✅ Dedicated business-unit grid labeled by environment
 - ✅ Top-level roles by default, with optional per-business-unit loading
 - ✅ Category grouping (Tables, Miscellaneous, Privacy Related)
 - ✅ Accurate privilege mapping from entity metadata
@@ -89,7 +90,7 @@ npm run preview
 
 4. Use Security Role Comparator:
     - By default, only top-level roles are loaded, hiding business-unit child copies
-    - Enable **Load roles per business unit**, then select a business unit for each environment to load only its roles
+    - Enable **Load roles per business unit**, then use the environment-labeled grid above the role fields to select a business unit for each environment
     - Turn the option off to return to top-level roles; selections unavailable in the new scope are cleared
     - When multiple environments are linked, choose an environment above each base or comparison role selector
     - Select a base role

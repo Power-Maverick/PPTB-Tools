@@ -747,6 +747,46 @@ export default function App() {
     return (
         <div className="src-root">
             <div className="selector-bar">
+                <div className="role-scope">
+                    <Switch
+                        className="business-unit-switch"
+                        checked={!parentRolesOnly}
+                        onChange={(_, data) => void setParentRoleFilter(!data.checked)}
+                        label="Load roles per business unit"
+                        disabled={loadingEnvironment || loadingRoles}
+                    />
+                    {!parentRolesOnly && (
+                        <div className="business-unit-grid" role="group" aria-label="Business units by environment">
+                            {environments.map((environment) => (
+                                <div key={environment.connection.id} className="business-unit-field">
+                                    <label
+                                        className="role-label business-unit-label"
+                                        htmlFor={`business-unit-${environment.slot}`}
+                                        title={environment.connection.name}
+                                    >
+                                        {environment.connection.name}
+                                    </label>
+                                    <select
+                                        id={`business-unit-${environment.slot}`}
+                                        className="environment-select business-unit-select"
+                                        value={environment.businessUnitId}
+                                        onChange={(event) => void loadBusinessUnitRoles(environment.connection.id, event.target.value)}
+                                        disabled={loadingEnvironment || loadingRoles}
+                                        aria-label={`Business unit for ${environment.connection.name}`}
+                                    >
+                                        <option value="">Select business unit</option>
+                                        {environment.businessUnits.map((businessUnit) => (
+                                            <option key={businessUnit.businessunitid} value={businessUnit.businessunitid}>
+                                                {businessUnit.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
                 <div className="selector-row">
                     <div className="role-selector-group">
                         <label className="role-label base-label">Base Role</label>
@@ -854,44 +894,22 @@ export default function App() {
                             </button>
                         )}
                     </div>
+                </div>
 
-                    <div className="selector-actions">
-                        <Switch
-                            checked={!parentRolesOnly}
-                            onChange={(_, data) => void setParentRoleFilter(!data.checked)}
-                            label="Load roles per business unit"
-                            disabled={loadingEnvironment || loadingRoles}
-                        />
-                        {!parentRolesOnly && environments.map((environment) => (
-                            <select
-                                key={environment.connection.id}
-                                className="environment-select"
-                                value={environment.businessUnitId}
-                                onChange={(event) => void loadBusinessUnitRoles(environment.connection.id, event.target.value)}
-                                disabled={loadingEnvironment || loadingRoles}
-                                aria-label={`Business unit for ${environment.connection.name}`}
-                            >
-                                <option value="">Select business unit · {environment.connection.name}</option>
-                                {environment.businessUnits.map((businessUnit) => (
-                                    <option key={businessUnit.businessunitid} value={businessUnit.businessunitid}>
-                                        {businessUnit.name}
-                                    </option>
-                                ))}
-                            </select>
-                        ))}
-                        {loadingEnvironment || loadingRoles ? (
-                            <Spinner size="tiny" label="Loading selections…" labelPosition="after" />
-                        ) : (
-                            <Button
-                                appearance="primary"
-                                onClick={() => void runPrimaryAction()}
-                                disabled={!canCompare || comparing || loadingEnvironment || loadingRoles}
-                                size="medium"
-                            >
-                                {comparing ? <Spinner size="tiny" /> : actionLabel}
-                            </Button>
-                        )}
-                    </div>
+                <div className="selector-actions">
+                    {loadingEnvironment || loadingRoles ? (
+                        <Spinner size="tiny" label="Loading selections…" labelPosition="after" />
+                    ) : (
+                        <Button
+                            className="compare-action"
+                            appearance="primary"
+                            onClick={() => void runPrimaryAction()}
+                            disabled={!canCompare || comparing || loadingEnvironment || loadingRoles}
+                            size="medium"
+                        >
+                            {comparing ? <Spinner size="tiny" /> : actionLabel}
+                        </Button>
+                    )}
                 </div>
             </div>
 
