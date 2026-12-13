@@ -94,8 +94,11 @@ test("each destination engine has isolated system mappings and destination-scope
     const api = {
         getEntityMetadata: async (entity, _logical, fields, slot) => {
             calls.push({ operation: "metadata", entity, fields, slot });
-            return { PrimaryIdAttribute: "accountid", PrimaryNameAttribute: "name", LogicalCollectionName: `users${slot}`, EntitySetName: entity === "systemuser" ? "systemusers" : "accounts" };
+            return { PrimaryIdAttribute: "accountid", PrimaryNameAttribute: "name", EntitySetName: entity === "systemuser" ? `users${slot}` : "accounts" };
         },
+        getEntityRelatedMetadata: async (_entity, _relation, _fields, slot) => ({ value: [
+            { ReferencingAttribute: "ownerid", ReferencedEntity: "systemuser", ReferencingEntityNavigationPropertyName: `ownerid_user${slot}` },
+        ] }),
         queryData: async (_query, slot) => ({ value: [{ systemuserid: `user${slot}`, fullname: "User", domainname: "user@example.com" }] }),
         retrieve: async () => null,
         create: async (_entity, data, slot) => { calls.push({ operation: "create", data, slot }); return { id: `created${slot}` }; },
@@ -115,11 +118,11 @@ test("each destination engine has isolated system mappings and destination-scope
     const creates = calls.filter((call) => call.operation === "create");
     assert.equal(creates.length, 2);
     assert.equal(creates[0].slot, 0);
-    assert.equal(creates[0].data["ownerid@odata.bind"], "/users0(user0)");
+    assert.equal(creates[0].data["ownerid_user0@odata.bind"], "/users0(user0)");
     assert.equal(creates[1].slot, 5);
-    assert.equal(creates[1].data["ownerid@odata.bind"], "/users5(user5)");
+    assert.equal(creates[1].data["ownerid_user5@odata.bind"], "/users5(user5)");
     assert.ok(calls.filter((call) => call.fields?.includes("PrimaryIdAttribute")).every((call) => call.slot === 3));
-    assert.deepEqual(calls.filter((call) => call.fields?.includes("LogicalCollectionName")).map((call) => call.slot), [0, 5]);
+    assert.deepEqual(calls.filter((call) => call.fields?.length === 1 && call.fields[0] === "EntitySetName" && call.entity === "systemuser").map((call) => call.slot), [3, 0, 0, 3, 5, 5]);
 });
 
 test("connection-change cancellation prevents a write after an in-flight read", async () => {

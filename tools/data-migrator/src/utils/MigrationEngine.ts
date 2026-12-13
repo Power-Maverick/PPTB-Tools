@@ -5,7 +5,13 @@ import { isReferenceFieldType } from "./fieldUtils";
 type EntityMetadataResponse = {
     PrimaryIdAttribute?: string;
     PrimaryNameAttribute?: string;
-    LogicalCollectionName?: string;
+    EntitySetName?: string;
+};
+
+type LookupRelationship = {
+    ReferencingAttribute: string;
+    ReferencedEntity: string;
+    ReferencingEntityNavigationPropertyName: string;
 };
 
 /**
@@ -17,6 +23,8 @@ export class MigrationEngine {
     private userMappings: Map<string, string> = new Map();
     private teamMappings: Map<string, string> = new Map();
     private businessUnitMappings: Map<string, string> = new Map();
+    private relationships = new Map<string, Promise<LookupRelationship[]>>();
+    private entitySets = new Map<string, string>();
 
     constructor(private sourceTarget: ToolBoxAPI.ConnectionTarget = "primary", private destinationTarget: ToolBoxAPI.ConnectionTarget = "secondary") {
         this.sourceClient = new DataverseClient(sourceTarget);
@@ -370,29 +378,36 @@ export class MigrationEngine {
                     continue;
                 }
 
-                let entitySetName: string | undefined;
-                try {
-                    // Get entity metadata to extract the LogicalCollectionName (entity set name)
-                    const entityMetadata = (await window.dataverseAPI.getEntityMetadata(lookupMapping.targetEntity, true, ["LogicalCollectionName"], this.destinationTarget)) as EntityMetadataResponse | null;
-
-                    const metadataCollectionName = typeof entityMetadata?.LogicalCollectionName === "string" ? entityMetadata.LogicalCollectionName.trim() : "";
-
-                    // Validate we got a proper entity set name
-                    if (!metadataCollectionName) {
-                        throw new Error("Empty entity set name returned from metadata");
-                    }
-
-                    entitySetName = metadataCollectionName;
-                } catch (error) {
-                    console.error(`Failed to get entity set name for ${lookupMapping.targetEntity}:`, error);
-                    // Fallback to pluralization if API fails
-                    entitySetName = this.pluralizeEntityName(lookupMapping.targetEntity);
-                    console.log(`Using fallback pluralization: ${entitySetName}`);
+                let relationships = this.relationships.get(config.entityLogicalName);
+                if (!relationships) {
+                    relationships = window.dataverseAPI.getEntityRelatedMetadata(
+                        config.entityLogicalName,
+                        "ManyToOneRelationships",
+                        ["ReferencingAttribute", "ReferencedEntity", "ReferencingEntityNavigationPropertyName"],
+                        this.destinationTarget,
+                    ).then((result) => (result.value || []) as LookupRelationship[]);
+                    this.relationships.set(config.entityLogicalName, relationships);
+                }
+                const matches = (await relationships).filter((rel) =>
+                    rel.ReferencingAttribute?.toLowerCase() === mapping.targetField.toLowerCase() &&
+                    rel.ReferencedEntity?.toLowerCase() === lookupMapping.targetEntity.toLowerCase() &&
+                    rel.ReferencingEntityNavigationPropertyName
+                );
+                if (matches.length !== 1) {
+                    throw new Error(`Unable to resolve navigation property for lookup ${mapping.targetField} targeting ${lookupMapping.targetEntity}`);
                 }
 
-                const resolvedEntitySetName = entitySetName || this.pluralizeEntityName(lookupMapping.targetEntity);
+                let entitySetName = this.entitySets.get(lookupMapping.targetEntity);
+                if (!entitySetName) {
+                    const entityMetadata = (await window.dataverseAPI.getEntityMetadata(lookupMapping.targetEntity, true, ["EntitySetName"], this.destinationTarget)) as EntityMetadataResponse | null;
+                    entitySetName = entityMetadata?.EntitySetName?.trim();
+                    if (!entitySetName) {
+                        throw new Error(`Unable to resolve entity set name for ${lookupMapping.targetEntity}`);
+                    }
+                    this.entitySets.set(lookupMapping.targetEntity, entitySetName);
+                }
 
-                targetRecord[`${mapping.targetField}@odata.bind`] = `/${resolvedEntitySetName}(${mappedGuid})`;
+                targetRecord[`${matches[0].ReferencingEntityNavigationPropertyName}@odata.bind`] = `/${entitySetName}(${mappedGuid})`;
             } else {
                 // Regular field (not a lookup)
                 const sourceValue = sourceRecord[mapping.sourceField];
@@ -404,63 +419,6 @@ export class MigrationEngine {
         }
 
         return targetRecord;
-    }
-
-    /**
-     * Pluralize entity name for OData entity set names
-     */
-    private pluralizeEntityName(entityName: string): string {
-        // Validate input
-        if (!entityName || entityName.trim() === "") {
-            console.error("pluralizeEntityName called with empty entity name");
-            return "";
-        }
-
-        const normalizedName = entityName.toLowerCase().trim();
-
-        // Handle common Dataverse entity pluralizations
-        const knownPluralizations: { [key: string]: string } = {
-            systemuser: "systemusers",
-            team: "teams",
-            businessunit: "businessunits",
-            account: "accounts",
-            contact: "contacts",
-            lead: "leads",
-            opportunity: "opportunities",
-            quote: "quotes",
-            order: "orders",
-            invoice: "invoices",
-            product: "products",
-            pricelevel: "pricelevels",
-            incident: "incidents",
-            campaign: "campaigns",
-            list: "lists",
-            annotation: "annotations",
-            appointment: "appointments",
-            email: "emails",
-            phonecall: "phonecalls",
-            task: "tasks",
-            letter: "letters",
-            fax: "faxes",
-            activitypointer: "activitypointers",
-            // Add more as needed
-        };
-
-        // Check if we have a known pluralization
-        if (knownPluralizations[normalizedName]) {
-            return knownPluralizations[normalizedName];
-        }
-
-        // Handle words ending in 'y' -> 'ies'
-        if (normalizedName.endsWith("y") && normalizedName.length > 1) {
-            const consonants = "bcdfghjklmnpqrstvwxz";
-            if (consonants.includes(normalizedName[normalizedName.length - 2])) {
-                return normalizedName.slice(0, -1) + "ies";
-            }
-        }
-
-        // Default: add 's' at the end
-        return normalizedName + "s";
     }
 
     /**

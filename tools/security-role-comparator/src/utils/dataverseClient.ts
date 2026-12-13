@@ -51,7 +51,7 @@ export class DataverseConnector {
     private readonly entityDisplayCache = new Map<string, EntityDisplayInfo | null>();
     private roleEditorLayoutMaps: RoleEditorLayoutMaps | null = null;
     private entityPrivilegeIndex: EntityPrivilegeIndex | null = null;
-    private readonly allRolesCache = new Map<boolean, SecurityRole[]>();
+    private readonly allRolesCache = new Map<string, SecurityRole[]>();
     private roleIdsBySolutionCache: Map<string, Set<string>> | null = null;
 
     clearRoleCache(): void {
@@ -315,8 +315,10 @@ export class DataverseConnector {
     }
 
     /** Fetch every security role in the environment (cached), sorted by managed state then name. */
-    private async fetchAllRolesRaw(parentRolesOnly = false): Promise<SecurityRole[]> {
-        const cachedRoles = this.allRolesCache.get(parentRolesOnly);
+    private async fetchAllRolesRaw(parentRolesOnly = true, businessUnitId?: string): Promise<SecurityRole[]> {
+        const sanitizedBusinessUnitId = businessUnitId ? this.sanitizeGuid(businessUnitId) : "";
+        const cacheKey = `${parentRolesOnly}:${sanitizedBusinessUnitId}`;
+        const cachedRoles = this.allRolesCache.get(cacheKey);
         if (cachedRoles) {
             return cachedRoles;
         }
@@ -338,6 +340,7 @@ export class DataverseConnector {
         while (true) {
             const filters = [
                 parentRolesOnly ? "_parentroleid_value eq null" : "",
+                sanitizedBusinessUnitId ? `_businessunitid_value eq ${sanitizedBusinessUnitId}` : "",
                 lastRoleId ? `roleid gt ${lastRoleId}` : "",
             ].filter(Boolean);
             const filter = filters.length ? `&$filter=${filters.join(" and ")}` : "";
@@ -365,8 +368,12 @@ export class DataverseConnector {
             }),
         );
         roles.sort((a, b) => Number(a.ismanaged) - Number(b.ismanaged) || a.name.localeCompare(b.name));
-        this.allRolesCache.set(parentRolesOnly, roles);
+        this.allRolesCache.set(cacheKey, roles);
         return roles;
+    }
+
+    async fetchBusinessUnits(): Promise<{ businessunitid: string; name: string }[]> {
+        return this.fetchAllRecords("businessunits?$select=businessunitid,name&$orderby=name asc&$top=5000");
     }
 
     /**
@@ -398,8 +405,8 @@ export class DataverseConnector {
     }
 
     /** Fetch the security roles contained in a solution (via solutioncomponent membership). */
-    async fetchRoles(solutionId?: string, parentRolesOnly = false): Promise<SecurityRole[]> {
-        const allRoles = await this.fetchAllRolesRaw(parentRolesOnly);
+    async fetchRoles(solutionId?: string, parentRolesOnly = true, businessUnitId?: string): Promise<SecurityRole[]> {
+        const allRoles = await this.fetchAllRolesRaw(parentRolesOnly, businessUnitId);
         if (!solutionId) {
             return allRoles;
         }

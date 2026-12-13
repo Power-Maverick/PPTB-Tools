@@ -113,6 +113,8 @@ interface ConnectedEnvironment {
     slot: number;
     connector: DataverseConnector;
     roles: SecurityRole[];
+    businessUnits: { businessunitid: string; name: string }[];
+    businessUnitId: string;
 }
 
 interface ComparedRole {
@@ -386,11 +388,14 @@ export default function App() {
             const loadedEnvironments = await Promise.all(
                 connectedSlots.map(async ({ connection, slot }): Promise<ConnectedEnvironment> => {
                     const connector = new DataverseConnector(connection.url, slot);
+                    const businessUnitId = environments.find((environment) => environment.connection.id === connection.id)?.businessUnitId ?? "";
                     return {
                         connection,
                         slot,
                         connector,
-                        roles: await connector.fetchRoles(undefined, parentRolesOnly),
+                        roles: parentRolesOnly || businessUnitId ? await connector.fetchRoles(undefined, parentRolesOnly, businessUnitId || undefined) : [],
+                        businessUnits: parentRolesOnly ? [] : await connector.fetchBusinessUnits(),
+                        businessUnitId: parentRolesOnly ? "" : businessUnitId,
                     };
                 }),
             );
@@ -407,7 +412,7 @@ export default function App() {
             initializedRef.current = loadedEnvironments.some((environment) => environment.roles.length > 0);
 
             if (!initializedRef.current) {
-                setError("No security roles were found in the connected environment.");
+                setError(parentRolesOnly ? "No security roles were found in the connected environment." : "Select a business unit to load its security roles.");
             }
 
             return { selections: resolvedSelections, environments: loadedEnvironments };
@@ -474,7 +479,9 @@ export default function App() {
                     environment.connector.clearRoleCache();
                     return {
                         ...environment,
-                        roles: await environment.connector.fetchRoles(undefined, checked),
+                        roles: checked ? await environment.connector.fetchRoles() : [],
+                        businessUnits: checked ? [] : await environment.connector.fetchBusinessUnits(),
+                        businessUnitId: "",
                     };
                 }),
             );
@@ -492,6 +499,32 @@ export default function App() {
             setParentRolesOnly(!checked);
             setError(err.message || "Failed to load security roles");
             await DataverseConnector.showMessage("Error", err.message || "Failed to load security roles", "error");
+        } finally {
+            setLoadingRoles(false);
+        }
+    };
+
+    const loadBusinessUnitRoles = async (environmentId: string, businessUnitId: string) => {
+        setLoadingRoles(true);
+        setError("");
+        try {
+            const environment = environments.find(({ connection }) => connection.id === environmentId);
+            if (!environment) return;
+            const roles = businessUnitId ? await environment.connector.fetchRoles(undefined, false, businessUnitId) : [];
+            const reloadedEnvironments = environments.map((candidate) =>
+                candidate.connection.id === environmentId ? { ...candidate, roles, businessUnitId } : candidate,
+            );
+            setEnvironments(reloadedEnvironments);
+            applySelectionDefaults(getSelectionDefaults(reloadedEnvironments, {
+                version: 2,
+                baseEnvironmentId,
+                baseRoleId,
+                compareEnvironmentIds,
+                compareRoleIds,
+            }));
+            if (businessUnitId && roles.length === 0) setError("No security roles were found in the selected business unit.");
+        } catch (err: any) {
+            setError(err.message || "Failed to load business-unit roles");
         } finally {
             setLoadingRoles(false);
         }
@@ -714,6 +747,46 @@ export default function App() {
     return (
         <div className="src-root">
             <div className="selector-bar">
+                <div className="role-scope">
+                    <Switch
+                        className="business-unit-switch"
+                        checked={!parentRolesOnly}
+                        onChange={(_, data) => void setParentRoleFilter(!data.checked)}
+                        label="Load roles per business unit"
+                        disabled={loadingEnvironment || loadingRoles}
+                    />
+                    {!parentRolesOnly && (
+                        <div className="business-unit-grid" role="group" aria-label="Business units by environment">
+                            {environments.map((environment) => (
+                                <div key={environment.connection.id} className="business-unit-field">
+                                    <label
+                                        className="role-label business-unit-label"
+                                        htmlFor={`business-unit-${environment.slot}`}
+                                        title={environment.connection.name}
+                                    >
+                                        {environment.connection.name}
+                                    </label>
+                                    <select
+                                        id={`business-unit-${environment.slot}`}
+                                        className="environment-select business-unit-select"
+                                        value={environment.businessUnitId}
+                                        onChange={(event) => void loadBusinessUnitRoles(environment.connection.id, event.target.value)}
+                                        disabled={loadingEnvironment || loadingRoles}
+                                        aria-label={`Business unit for ${environment.connection.name}`}
+                                    >
+                                        <option value="">Select business unit</option>
+                                        {environment.businessUnits.map((businessUnit) => (
+                                            <option key={businessUnit.businessunitid} value={businessUnit.businessunitid}>
+                                                {businessUnit.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
                 <div className="selector-row">
                     <div className="role-selector-group">
                         <label className="role-label base-label">Base Role</label>
@@ -821,27 +894,22 @@ export default function App() {
                             </button>
                         )}
                     </div>
+                </div>
 
-                    <div className="selector-actions">
-                        <Switch
-                            checked={parentRolesOnly}
-                            onChange={(_, data) => void setParentRoleFilter(data.checked)}
-                            label="Parent roles only"
-                            disabled={loadingEnvironment || loadingRoles}
-                        />
-                        {loadingEnvironment || loadingRoles ? (
-                            <Spinner size="tiny" label="Loading selections…" labelPosition="after" />
-                        ) : (
-                            <Button
-                                appearance="primary"
-                                onClick={() => void runPrimaryAction()}
-                                disabled={!canCompare || comparing || loadingEnvironment || loadingRoles}
-                                size="medium"
-                            >
-                                {comparing ? <Spinner size="tiny" /> : actionLabel}
-                            </Button>
-                        )}
-                    </div>
+                <div className="selector-actions">
+                    {loadingEnvironment || loadingRoles ? (
+                        <Spinner size="tiny" label="Loading selections…" labelPosition="after" />
+                    ) : (
+                        <Button
+                            className="compare-action"
+                            appearance="primary"
+                            onClick={() => void runPrimaryAction()}
+                            disabled={!canCompare || comparing || loadingEnvironment || loadingRoles}
+                            size="medium"
+                        >
+                            {comparing ? <Spinner size="tiny" /> : actionLabel}
+                        </Button>
+                    )}
                 </div>
             </div>
 
