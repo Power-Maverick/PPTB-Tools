@@ -250,6 +250,11 @@ function RoleCombobox({ roles, selectedRoleId, placeholder, ariaLabel, disabled,
                     })}
                 </OptionGroup>
             )}
+            {matchingRoles.length === 0 && (
+                <Option disabled text="No matching roles">
+                    No matching roles
+                </Option>
+            )}
         </Combobox>
     );
 }

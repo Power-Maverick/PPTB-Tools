@@ -92,6 +92,8 @@ npm run preview
     - When multiple environments are linked, choose an environment above each base or comparison role selector
     - Select a base role
     - Choose up to 5 comparison roles
+    - Type in any role selector to filter names (case-insensitive); clear the text to show all available roles
+    - For duplicate role names, you can also search the displayed business unit; **No matching roles** indicates an empty search result
     - Click Compare to analyze privileges
     - Use filters to focus on specific areas
     - View Combined Permission for additive analysis

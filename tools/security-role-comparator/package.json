@@ -1,7 +1,7 @@
 {
     "name": "@power-maverick/tool-security-role-comparator",
     "displayName": "Security Role Comparator",
-    "version": "2.1.2",
+    "version": "2.1.3",
     "description": "Compare one security role against up to 5 other roles across up to 5 Dataverse environments",
     "icon": "icons/securityRoleComparator.svg",
     "contributors": [
