@@ -332,9 +332,23 @@ export class DataverseConnector {
             "_parentroleid_value",
             "_businessunitid_value",
         ];
-        const parentRoleFilter = parentRolesOnly ? "&$filter=_parentroleid_value eq null" : "";
-        const query = `roles?$select=${selects.join(",")}${parentRoleFilter}&$orderby=ismanaged asc,name asc&$top=5000`;
-        const rows = await this.fetchAllRecords(query);
+        const rows: any[] = [];
+        let lastRoleId: string | undefined;
+        // queryData may omit the next link, so page by the unique role ID instead.
+        while (true) {
+            const filters = [
+                parentRolesOnly ? "_parentroleid_value eq null" : "",
+                lastRoleId ? `roleid gt ${lastRoleId}` : "",
+            ].filter(Boolean);
+            const filter = filters.length ? `&$filter=${filters.join(" and ")}` : "";
+            const query = `roles?$select=${selects.join(",")}${filter}&$orderby=roleid asc&$top=100`;
+            const page = (await this.executeQuery(query)).value as any[];
+            if (page.length === 0) break;
+            rows.push(...page);
+            const nextRoleId = this.sanitizeGuid(page[page.length - 1].roleid);
+            if (nextRoleId === lastRoleId) throw new Error("Role pagination did not advance");
+            lastRoleId = nextRoleId;
+        }
         const roles = rows.map(
             (row: any): SecurityRole => ({
                 roleid: row.roleid,
@@ -350,6 +364,7 @@ export class DataverseConnector {
                 businessunitName: row["_businessunitid_value@OData.Community.Display.V1.FormattedValue"],
             }),
         );
+        roles.sort((a, b) => Number(a.ismanaged) - Number(b.ismanaged) || a.name.localeCompare(b.name));
         this.allRolesCache.set(parentRolesOnly, roles);
         return roles;
     }
