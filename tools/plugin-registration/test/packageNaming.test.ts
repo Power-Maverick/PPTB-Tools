@@ -1,54 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { derivePackageUniqueName, prefixOf, validatePackageUniqueName } from "../src/utils/packageNaming";
-import type { PackageSolutionOption } from "../src/utils/packageNaming";
+import { hasDoublePrefix, packageNameFor, splitPackageName } from "../src/utils/packageNaming";
 
-const defaultSolution: PackageSolutionOption = { uniquename: "Default", friendlyname: "Default Solution", prefix: "new", isDefault: true };
-const rental: PackageSolutionOption = { uniquename: "RentalPlatform", friendlyname: "Rental Platform", prefix: "cust", isDefault: false };
-const solutions = [defaultSolution, rental];
-
-describe("derivePackageUniqueName", () => {
-    it("joins the prefix and the display name in PascalCase", () => {
-        expect(derivePackageUniqueName("Willhem Rental Platform Plugins", "cust")).toBe("cust_WillhemRentalPlatformPlugins");
-    });
-
-    it("drops characters a unique name can't hold", () => {
-        expect(derivePackageUniqueName("contoso-plugins (v2)", "new")).toBe("new_ContosoPluginsV2");
-    });
-
-    it("suggests nothing for an empty display name", () => {
-        expect(derivePackageUniqueName("  ", "cust")).toBe("");
+describe("packageNameFor", () => {
+    it("joins the prefix and the package id, keeping its dots", () => {
+        expect(packageNameFor("cust", "Willhem.RentalPlatform.Plugins")).toBe("cust_Willhem.RentalPlatform.Plugins");
     });
 });
 
-describe("prefixOf", () => {
-    it("returns the part before the first underscore", () => {
-        expect(prefixOf("cust_Contoso_Plugins")).toBe("cust");
-        expect(prefixOf("Contoso")).toBe("");
+describe("splitPackageName", () => {
+    it("splits at the first underscore", () => {
+        expect(splitPackageName("cust_Willhem_Plugins")).toEqual({ prefix: "cust", packageId: "Willhem_Plugins" });
+    });
+
+    it("treats a name without an underscore as an id without a prefix", () => {
+        expect(splitPackageName("Plugins")).toEqual({ prefix: "", packageId: "Plugins" });
     });
 });
 
-describe("validatePackageUniqueName", () => {
-    it("accepts a name that starts with the solution publisher's prefix", () => {
-        expect(validatePackageUniqueName("cust_WillhemRentalPlatformPlugins", rental, solutions)).toBeNull();
+describe("hasDoublePrefix", () => {
+    it("detects a package id that already starts with the prefix, ignoring case", () => {
+        expect(hasDoublePrefix("cust", "cust_Willhem.RentalPlatform.Plugins")).toBe(true);
+        expect(hasDoublePrefix("cust", "CUST_Willhem.Plugins")).toBe(true);
     });
 
-    it("rejects a cust_ name in the Default Solution and names the solution that would take it", () => {
-        const error = validatePackageUniqueName("cust_WillhemRentalPlatformPlugins", defaultSolution, solutions);
-        expect(error).toContain('must start with "new_"');
-        expect(error).toContain("Default Solution's publisher");
-        expect(error).toContain("Rental Platform");
-    });
-
-    it("says when no solution uses the typed prefix", () => {
-        expect(validatePackageUniqueName("abc_Plugins", rental, solutions)).toContain('No unmanaged solution here has a publisher with the "abc" prefix.');
-    });
-
-    it("rejects a bare prefix and characters outside letters, digits and underscores", () => {
-        expect(validatePackageUniqueName("cust_", rental, solutions)).toContain('must start with "cust_"');
-        expect(validatePackageUniqueName("cust_Contoso Plugins", rental, solutions)).toBe("Unique name can only contain letters, digits and underscores.");
-    });
-
-    it("skips the prefix check when no solution is known", () => {
-        expect(validatePackageUniqueName("cust_Contoso", undefined, solutions)).toBeNull();
+    it("ignores ids without the prefix and a missing prefix", () => {
+        expect(hasDoublePrefix("cust", "customer_Plugins")).toBe(false);
+        expect(hasDoublePrefix("", "cust_Plugins")).toBe(false);
     });
 });

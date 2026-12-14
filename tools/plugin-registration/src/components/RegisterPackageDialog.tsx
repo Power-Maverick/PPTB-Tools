@@ -2,8 +2,10 @@ import { useState, useRef, useEffect } from "react";
 import type { ChangeEvent } from "react";
 import type { PluginPackage } from "../models/interfaces";
 import { DataverseClient } from "../utils/DataverseClient";
-import { derivePackageUniqueName, validatePackageUniqueName } from "../utils/packageNaming";
+import type { CreatePackageInput } from "../utils/DataverseClient";
+import { hasDoublePrefix, packageNameFor, splitPackageName } from "../utils/packageNaming";
 import type { PackageSolutionOption } from "../utils/packageNaming";
+import { readNuspec } from "../utils/nuspec";
 
 const client = new DataverseClient();
 
@@ -11,43 +13,50 @@ interface RegisterPackageDialogProps {
     isOpen: boolean;
     isUpdate: boolean;
     existingPackage?: PluginPackage;
-    /**
-     * solutionUniqueName is the solution to create the package in, or undefined for the Default Solution.
-     * It is only set when registering a new package.
-     */
-    onRegister: (name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string) => Promise<void>;
+    /** Called to register a new package. */
+    onCreate?: (input: CreatePackageInput) => Promise<void>;
+    /** Called with the new base64 .nupkg content to update an existing package. */
+    onUpdate?: (content: string) => Promise<void>;
     onClose: () => void;
 }
 
+/**
+ * Registers or updates a plug-in package, mirroring the XrmToolBox Plugin Registration tool: the prefix
+ * comes from the chosen solution's publisher, and the name and version come from the .nupkg's .nuspec.
+ */
 export function RegisterPackageDialog({
     isOpen,
     isUpdate,
     existingPackage,
-    onRegister,
+    onCreate,
+    onUpdate,
     onClose,
 }: RegisterPackageDialogProps) {
-    const [name, setName] = useState(existingPackage?.name ?? "");
-    const [uniquename, setUniquename] = useState(existingPackage?.uniquename ?? "");
-    const [version, setVersion] = useState(existingPackage?.version ?? "1.0.0.0");
+    const existing = splitPackageName(existingPackage?.name ?? "");
+    const [packageId, setPackageId] = useState("");
+    const [version, setVersion] = useState("");
     const [content, setContent] = useState("");
     const [saving, setSaving] = useState(false);
     const [fileError, setFileError] = useState("");
     const [solutions, setSolutions] = useState<PackageSolutionOption[]>([]);
-    const [solutionUniqueName, setSolutionUniqueName] = useState("");
-    const [uniquenameTouched, setUniquenameTouched] = useState(false);
+    const [solutionId, setSolutionId] = useState("");
+    const [addToSolution, setAddToSolution] = useState(false);
+    // A package id that already carries the prefix registers with the prefix twice unless the user keeps it.
+    const [keepDoublePrefix, setKeepDoublePrefix] = useState(false);
     const [loadingSolutions, setLoadingSolutions] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (!isOpen) return;
-        setName(existingPackage?.name ?? "");
-        setUniquename(existingPackage?.uniquename ?? "");
-        setVersion(existingPackage?.version ?? "1.0.0.0");
+        const { packageId: existingId } = splitPackageName(existingPackage?.name ?? "");
+        setPackageId(existingId);
+        setVersion(existingPackage?.version ?? "");
         setContent("");
         setSaving(false);
         setFileError("");
-        setSolutionUniqueName("");
-        setUniquenameTouched(false);
+        setSolutionId("");
+        setAddToSolution(false);
+        setKeepDoublePrefix(false);
         if (fileRef.current) fileRef.current.value = "";
         if (!isUpdate) {
             let cancelled = false;
@@ -57,8 +66,6 @@ export function RegisterPackageDialog({
                 .then((list) => {
                     if (cancelled) return;
                     setSolutions(list);
-                    // Start on the Default Solution, which is where a package goes when none is chosen.
-                    setSolutionUniqueName(list.find((s) => s.isDefault)?.uniquename ?? "");
                 })
                 .catch((err: unknown) => !cancelled && setFileError(err instanceof Error ? err.message : String(err)))
                 .finally(() => !cancelled && setLoadingSolutions(false));
@@ -66,133 +73,65 @@ export function RegisterPackageDialog({
         }
     }, [isOpen, isUpdate, existingPackage]);
 
-    const solution = solutions.find((s) => s.uniquename === solutionUniqueName);
-    const prefix = solution?.prefix ?? "";
-
-    // Keep the suggested unique name in step with the display name and prefix until the user types their own.
-    useEffect(() => {
-        if (!isOpen || isUpdate || uniquenameTouched) return;
-        setUniquename(derivePackageUniqueName(name, prefix));
-    }, [isOpen, isUpdate, uniquenameTouched, name, prefix]);
-
     if (!isOpen) return null;
 
-    const nameError = isUpdate || !uniquename.trim() ? null : validatePackageUniqueName(uniquename, solution, solutions);
+    const solution = solutions.find((s) => s.solutionid === solutionId);
+    const prefix = isUpdate ? existing.prefix : solution?.prefix ?? "";
+    const doublePrefix = !isUpdate && hasDoublePrefix(prefix, packageId);
+    const canSubmit = isUpdate ? !!content : !!content && !!solution && !!prefix && !!packageId && (!doublePrefix || keepDoublePrefix);
 
-    const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
         setFileError("");
+        setContent("");
+        setKeepDoublePrefix(false);
         const file = e.target.files?.[0];
         if (!file) return;
         if (!file.name.toLowerCase().endsWith(".nupkg")) {
             setFileError("Please select a .nupkg file.");
             return;
         }
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const result = ev.target?.result as string;
-            // result is "data:application/zip;base64,XXXX" — strip the prefix
-            const base64 = result.split(",")[1] ?? "";
-            setContent(base64);
-        };
-        reader.readAsDataURL(file);
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const nuspec = await readNuspec(bytes);
+            if (!nuspec.version) throw new Error("The package's .nuspec has no <version>.");
+            setPackageId(nuspec.id);
+            setVersion(nuspec.version);
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+                binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            }
+            setContent(btoa(binary));
+        } catch (err: unknown) {
+            setFileError(err instanceof Error ? err.message : String(err));
+        }
     };
 
     const handleSubmit = async () => {
-        if (!content) { setFileError("Please select a .nupkg file."); return; }
-        if (!name.trim()) { setFileError("Name is required."); return; }
-        if (!version.trim()) { setFileError("Version is required."); return; }
-        if (!isUpdate) {
-            const error = validatePackageUniqueName(uniquename, solution, solutions);
-            if (error) { setFileError(error); return; }
-        }
+        if (!canSubmit) return;
         setSaving(true);
         try {
-            // The Default Solution is used when no solution is named, so it isn't sent.
-            const target = isUpdate || !solution || solution.isDefault ? undefined : solution.uniquename;
-            await onRegister(name.trim(), uniquename.trim(), version.trim(), content, target);
+            if (isUpdate) {
+                await onUpdate?.(content);
+            } else if (solution) {
+                await onCreate?.({ name: packageNameFor(prefix, packageId), version, content, solution, addToSolution });
+            }
+        } catch {
+            // The caller has already reported the error.
         } finally {
             setSaving(false);
         }
     };
 
-    const title = isUpdate
-        ? `Update Package: ${existingPackage?.name ?? ""}`
-        : "Register New Package";
+    const title = isUpdate ? `Update Package: ${existingPackage?.name ?? ""}` : "Register New Package";
 
     return (
         <div className="dialog-overlay">
             <div className="dialog">
                 <div className="dialog-header">
                     <span className="dialog-title">{title}</span>
-                    <button
-                        className="dialog-close"
-                        onClick={onClose}
-                        aria-label="Close dialog"
-                        title="Close dialog"
-                    >✕</button>
+                    <button className="dialog-close" onClick={onClose} aria-label="Close dialog" title="Close dialog">✕</button>
                 </div>
                 <div className="dialog-body">
-                    {!isUpdate && (
-                        <div className="form-row">
-                            <label className="form-label">Display Name *</label>
-                            <input
-                                type="text"
-                                className="form-input"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="e.g. Contoso Plugins Package"
-                            />
-                        </div>
-                    )}
-                    {isUpdate && (
-                        <div className="form-row">
-                            <label className="form-label">Display Name</label>
-                            <span className="prop-value">{existingPackage?.name}</span>
-                        </div>
-                    )}
-                    {!isUpdate && (
-                        <div className="form-row">
-                            <label className="form-label">Solution *</label>
-                            <select className="form-select" value={solutionUniqueName} onChange={(e) => setSolutionUniqueName(e.target.value)} disabled={loadingSolutions}>
-                                {!solutions.some((s) => s.isDefault) && <option value="">(None)</option>}
-                                {solutions.map((s) => (
-                                    <option key={s.uniquename} value={s.uniquename}>
-                                        {`${s.isDefault ? "Default Solution" : s.friendlyname} (${s.prefix}_)`}
-                                    </option>
-                                ))}
-                            </select>
-                            <div className="form-hint">
-                                The package is created in this solution, and its unique name must start with the prefix of the solution's publisher.
-                            </div>
-                        </div>
-                    )}
-                    <div className="form-row">
-                        <label className="form-label">Unique Name {isUpdate ? "" : "*"}</label>
-                        {isUpdate ? (
-                            <span className="prop-value" style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                                {existingPackage?.uniquename} <em>(read-only)</em>
-                            </span>
-                        ) : (
-                            <input
-                                type="text"
-                                className="form-input"
-                                value={uniquename}
-                                onChange={(e) => { setUniquenameTouched(true); setUniquename(e.target.value); }}
-                                placeholder={`e.g. ${prefix || "contoso"}_ContosoPluginsPackage`}
-                            />
-                        )}
-                        {nameError && <div className="form-hint form-hint-error">{nameError}</div>}
-                    </div>
-                    <div className="form-row">
-                        <label className="form-label">Version *</label>
-                        <input
-                            type="text"
-                            className="form-input"
-                            value={version}
-                            onChange={(e) => setVersion(e.target.value)}
-                            placeholder="e.g. 1.0.0.0"
-                        />
-                    </div>
                     <div className="form-row">
                         <label className="form-label">Package File (.nupkg) *</label>
                         <input
@@ -200,18 +139,69 @@ export function RegisterPackageDialog({
                             type="file"
                             accept=".nupkg"
                             className="form-input"
-                            onChange={handleFileChange}
+                            onChange={(e) => void handleFileChange(e)}
                         />
                         {fileError && <span style={{ color: "var(--button-danger-bg)", fontSize: 12 }}>{fileError}</span>}
                     </div>
+                    {!isUpdate && (
+                        <div className="form-row">
+                            <label className="form-label">Solution *</label>
+                            <select
+                                className="form-select"
+                                value={solutionId}
+                                onChange={(e) => { setSolutionId(e.target.value); setKeepDoublePrefix(false); }}
+                                disabled={loadingSolutions}
+                                required
+                            >
+                                <option value="" disabled>{loadingSolutions ? "Loading solutions…" : "Select a solution"}</option>
+                                {solutions.map((s) => (
+                                    <option key={s.solutionid} value={s.solutionid}>{s.friendlyname}</option>
+                                ))}
+                            </select>
+                            {!loadingSolutions && solutions.length === 0 && (
+                                <div className="form-hint form-hint-error">No unmanaged solution is available. Create one first.</div>
+                            )}
+                        </div>
+                    )}
+                    <div className="form-row">
+                        <label className="form-label">Name</label>
+                        <div style={{ display: "flex", gap: 6 }}>
+                            <input type="text" className="form-input" style={{ width: 90 }} value={prefix} readOnly aria-label="Prefix" />
+                            <input type="text" className="form-input" value={packageId} readOnly aria-label="Package id" placeholder="Read from the .nupkg" />
+                        </div>
+                        <div className="form-hint">
+                            The solution publisher's prefix and the package id from the .nuspec. The package is registered as {prefix && packageId ? <strong>{packageNameFor(prefix, packageId)}</strong> : "prefix_id"}.
+                        </div>
+                        {doublePrefix && (
+                            <div className="form-hint form-hint-error" role="alert">
+                                <div>
+                                    The package id already starts with <strong>{prefix}_</strong>, so the prefix would appear twice: <strong>{packageNameFor(prefix, packageId)}</strong>. Keep this name, or close this dialog, remove <strong>{prefix}_</strong> from the package id (&lt;PackageId&gt; in the plug-in project), rebuild and upload the package again.
+                                </div>
+                                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                                    <button type="button" className={keepDoublePrefix ? "btn-primary" : "btn-secondary"} onClick={() => setKeepDoublePrefix(true)}>
+                                        Keep {packageNameFor(prefix, packageId)}
+                                    </button>
+                                    <button type="button" className="btn-secondary" onClick={onClose}>
+                                        Close &amp; Rename
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    <div className="form-row">
+                        <label className="form-label">Version</label>
+                        <input type="text" className="form-input" value={version} readOnly placeholder="Read from the .nupkg" />
+                    </div>
+                    {!isUpdate && (
+                        <label className="form-checkbox-row">
+                            <input type="checkbox" checked={addToSolution} onChange={(e) => setAddToSolution(e.target.checked)} />
+                            Add to solution
+                        </label>
+                    )}
                 </div>
                 <div className="dialog-footer">
                     <button className="btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
-                    <button
-                        className="btn-primary"
-                        onClick={() => void handleSubmit()}
-                        disabled={saving || !content || loadingSolutions}
-                    >
+                    <button className="btn-primary" onClick={() => void handleSubmit()} disabled={saving || loadingSolutions || !canSubmit}>
                         {saving ? "Saving…" : isUpdate ? "Update" : "Register"}
                     </button>
                 </div>

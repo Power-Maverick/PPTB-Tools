@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DataverseClient } from "../src/utils/DataverseClient";
+import { DataverseClient, PackageCreatedError } from "../src/utils/DataverseClient";
 
 const create = vi.fn();
 const client = new DataverseClient();
@@ -117,41 +117,58 @@ describe("DataverseClient registration", () => {
 });
 
 describe("DataverseClient packages", () => {
-    it("creates a package in the chosen solution so its publisher prefix applies", async () => {
-        await client.createPackage("Rental Plugins", "cust_RentalPlugins", "1.0.0.0", "base64", "RentalPlatform");
+    const solution = { solutionid: "solution-id", uniquename: "RentalPlatform", friendlyname: "Rental Platform", prefix: "cust" };
+    const input = { name: "cust_Willhem.RentalPlatform.Plugins", version: "1.0.0", content: "base64", solution };
+
+    it("creates a package with the same name and unique name, in the chosen solution", async () => {
+        await expect(client.createPackage({ ...input, addToSolution: false })).resolves.toBe("created-id");
 
         expect(create).toHaveBeenCalledWith(
             "pluginpackage",
-            { name: "Rental Plugins", uniquename: "cust_RentalPlugins", version: "1.0.0.0", content: "base64" },
-            "primary",
-            { "MSCRM.SolutionUniqueName": "RentalPlatform" },
-        );
-    });
-
-    it("sends no solution header when no solution is chosen", async () => {
-        await client.createPackage("Rental Plugins", "new_RentalPlugins", "1.0.0.0", "base64");
-
-        expect(create).toHaveBeenCalledWith(
-            "pluginpackage",
-            { name: "Rental Plugins", uniquename: "new_RentalPlugins", version: "1.0.0.0", content: "base64" },
+            { name: "cust_Willhem.RentalPlatform.Plugins", content: "base64", version: "1.0.0", solutionid: "solution-id", uniquename: "cust_Willhem.RentalPlatform.Plugins" },
             "primary",
         );
     });
 
-    it("lists solutions with their publisher prefix, Default Solution first", async () => {
+    it("adds the package to the solution when asked", async () => {
+        const queryData = vi.fn().mockResolvedValue({ value: [{ solutioncomponenttype: 10090 }] });
+        const execute = vi.fn().mockResolvedValue({});
+        vi.stubGlobal("window", { dataverseAPI: { create, queryData, execute } });
+
+        await client.createPackage({ ...input, addToSolution: true });
+
+        expect(queryData.mock.calls[0][0]).toContain("primaryentityname eq 'pluginpackage'");
+        expect(execute).toHaveBeenCalledWith(expect.objectContaining({
+            operationName: "AddSolutionComponent",
+            parameters: { ComponentId: "created-id", ComponentType: 10090, SolutionUniqueName: "RentalPlatform", AddRequiredComponents: false },
+        }));
+    });
+
+    it("reports a package that was created but not added to the solution", async () => {
+        const queryData = vi.fn().mockResolvedValue({ value: [{ solutioncomponenttype: 10090 }] });
+        const execute = vi.fn().mockRejectedValue(new Error("denied"));
+        vi.stubGlobal("window", { dataverseAPI: { create, queryData, execute } });
+
+        await expect(client.createPackage({ ...input, addToSolution: true }))
+            .rejects.toThrow(new PackageCreatedError("Package created, but adding it to solution RentalPlatform failed: denied"));
+    });
+
+    it("updates only the package content", async () => {
+        const update = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal("window", { dataverseAPI: { update } });
+
+        await client.updatePackage("package-id", "new-base64");
+
+        expect(update).toHaveBeenCalledWith("pluginpackage", "package-id", { content: "new-base64" });
+    });
+
+    it("lists unmanaged, visible solutions other than the Default Solution, with their publisher prefix", async () => {
         const queryData = vi.fn().mockResolvedValue({
-            value: [
-                { uniquename: "RentalPlatform", friendlyname: "Rental Platform", publisherid: { customizationprefix: "cust" } },
-                { uniquename: "Default", friendlyname: "Default Solution", publisherid: { customizationprefix: "new" } },
-                { uniquename: "NoPublisher", friendlyname: "No Publisher", publisherid: null },
-            ],
+            value: [{ solutionid: "solution-id", uniquename: "RentalPlatform", friendlyname: "Rental Platform", publisherid: { customizationprefix: "cust" } }],
         });
         vi.stubGlobal("window", { dataverseAPI: { create, queryData } });
 
-        await expect(client.fetchPackageSolutions()).resolves.toEqual([
-            { uniquename: "Default", friendlyname: "Default Solution", prefix: "new", isDefault: true },
-            { uniquename: "RentalPlatform", friendlyname: "Rental Platform", prefix: "cust", isDefault: false },
-        ]);
-        expect(queryData.mock.calls[0][0]).toContain("$expand=publisherid($select=customizationprefix)");
+        await expect(client.fetchPackageSolutions()).resolves.toEqual([solution]);
+        expect(queryData.mock.calls[0][0]).toContain("ismanaged eq false and isvisible eq true and uniquename ne 'Default'");
     });
 });
