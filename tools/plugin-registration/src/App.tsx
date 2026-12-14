@@ -19,7 +19,8 @@ import { StepDetails } from "./components/StepDetails";
 import type { CustomApi, CustomApiField, PluginAssembly, PluginPackage, PluginType, ProcessingStep, ServiceEndpoint, StepImage, TreeNode } from "./models/interfaces";
 import { isMainOperationStep } from "./models/interfaces";
 import { REQUEST_TABLE, RESPONSE_TABLE } from "./utils/customApiRules";
-import { CustomApiCreatedError, customApiStepsBlockDelete, DataverseClient, stepsBlockingCustomApiDelete } from "./utils/DataverseClient";
+import { CustomApiCreatedError, customApiStepsBlockDelete, DataverseClient, PackageCreatedError, stepsBlockingCustomApiDelete } from "./utils/DataverseClient";
+import type { CreatePackageInput } from "./utils/DataverseClient";
 
 type ViewMode = 'assemblies' | 'packages' | 'customapis';
 
@@ -577,23 +578,30 @@ export default function App() {
     };
 
     // ── Plugin Package actions ──
-    const handleCreatePackage = async (name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string) => {
+    const handleCreatePackage = async (input: CreatePackageInput) => {
         try {
-            await client.createPackage(name, uniquename, version, content, solutionUniqueName);
+            await client.createPackage(input);
             notify("Package registered successfully.");
             setShowRegisterPackage(false);
             void loadAll();
         } catch (err: unknown) {
-            notify(err instanceof Error ? err.message : String(err), "error");
+            const message = err instanceof Error ? err.message : String(err);
+            notify(message, "error");
+            // The package exists even though adding it to the solution failed, so don't offer to create it again.
+            if (err instanceof PackageCreatedError) {
+                setShowRegisterPackage(false);
+                void loadAll();
+                return;
+            }
             throw err;
         }
     };
 
-    const handleUpdatePackage = async (_name: string, _uniquename: string, version: string, content: string) => {
+    const handleUpdatePackage = async (content: string) => {
         if (selectedNode?.type !== "package") return;
         const pkg = selectedNode.data as PluginPackage;
         try {
-            await client.updatePackage(pkg.pluginpackageid, version, content || undefined);
+            await client.updatePackage(pkg.pluginpackageid, content);
             notify("Package updated.");
             setShowUpdatePackage(false);
             void loadAll();
@@ -1777,14 +1785,14 @@ export default function App() {
             <RegisterPackageDialog
                 isOpen={showRegisterPackage}
                 isUpdate={false}
-                onRegister={(name, uniquename, version, content, solutionUniqueName) => handleCreatePackage(name, uniquename, version, content, solutionUniqueName)}
+                onCreate={handleCreatePackage}
                 onClose={() => setShowRegisterPackage(false)}
             />
             <RegisterPackageDialog
                 isOpen={showUpdatePackage}
                 isUpdate={true}
                 existingPackage={selectedPackage ?? undefined}
-                onRegister={(name, uniquename, version, content) => handleUpdatePackage(name, uniquename, version, content)}
+                onUpdate={handleUpdatePackage}
                 onClose={() => setShowUpdatePackage(false)}
             />
             <RegisterAssemblyDialog

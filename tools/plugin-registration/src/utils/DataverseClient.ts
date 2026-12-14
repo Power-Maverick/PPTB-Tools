@@ -4,13 +4,23 @@ import type { CustomApiChildTable } from "./customApiRules";
 import { customApiCreateRecord, isEmptyPlan, isGuid, planCustomApiUpdate, REQUEST_TABLE, RESPONSE_TABLE, solutionCreateRecord, validateCustomApi, validateNewSolution } from "./customApiRules";
 import type { PackageSolutionOption } from "./packageNaming";
 
-/** dataverseAPI.create with the additional headers argument (PPTB 1.2.7+). */
-type CreateWithHeaders = (
-  entityLogicalName: string,
-  record: Record<string, unknown>,
-  connectionTarget?: "primary" | "secondary",
-  additionalHeaders?: Record<string, string>,
-) => Promise<{ id: string }>;
+/** The package was created but a later step failed. */
+export class PackageCreatedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PackageCreatedError";
+  }
+}
+
+export interface CreatePackageInput {
+  /** The package's name and unique name: the solution publisher's prefix, "_", and the NuGet package id. */
+  name: string;
+  version: string;
+  /** The .nupkg file, base64 encoded. */
+  content: string;
+  solution: PackageSolutionOption;
+  addToSolution: boolean;
+}
 
 /** Step columns and expands that {@link toProcessingStep} reads. */
 const STEP_SELECT = "sdkmessageprocessingstepid,name,description,rank,mode,stage,filteringattributes,asyncautodelete,statecode,_impersonatinguserid_value,_sdkmessageid_value,_sdkmessagefilterid_value,configuration,_sdkmessageprocessingstepsecureconfigid_value,supporteddeployment";
@@ -468,60 +478,62 @@ export class DataverseClient {
   }
 
   /**
-   * Creates a plug-in package. Dataverse checks the unique name against the prefix of the publisher of
-   * the solution the package is created in, so the solution is named on the request with the
-   * MSCRM.SolutionUniqueName header, which also adds the package to that solution. Without it the
-   * Default Solution's publisher applies.
+   * Creates a plug-in package the way the XrmToolBox Plugin Registration tool does: the name and unique
+   * name are the same, and the solution is set with solutionid. With addToSolution the package is then
+   * added to that solution as a component.
    */
-  async createPackage(name: string, uniquename: string, version: string, content: string, solutionUniqueName?: string): Promise<string> {
+  async createPackage(input: CreatePackageInput): Promise<string> {
+    const { name, version, content, solution, addToSolution } = input;
+    let id: string;
     try {
-      // The pinned @pptb/types predates the headers argument, which PPTB 1.2.7 and later accept.
-      const create = window.dataverseAPI.create as unknown as CreateWithHeaders;
-      const record = { name, uniquename, version, content };
-      const result = solutionUniqueName
-        ? await create("pluginpackage", record, "primary", { "MSCRM.SolutionUniqueName": solutionUniqueName })
-        : await create("pluginpackage", record, "primary");
-      return result.id;
+      const result = await window.dataverseAPI.create(
+        "pluginpackage",
+        { name, content, version, solutionid: solution.solutionid, uniquename: name },
+        "primary",
+      );
+      id = result.id;
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to create package: ${msg}`);
     }
+    if (addToSolution) {
+      try {
+        await this.addToSolution(id, "pluginpackage", solution.uniquename);
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : String(error);
+        throw new PackageCreatedError(`Package created, but adding it to solution ${solution.uniquename} failed: ${msg}`);
+      }
+    }
+    return id;
   }
 
-  /**
-   * Solutions a new package can go in: unmanaged, visible solutions and the Default Solution, each with
-   * its publisher's customization prefix. The Default Solution comes first.
-   */
+  /** Solutions a new package can be registered in: unmanaged, visible solutions other than the Default Solution. */
   async fetchPackageSolutions(): Promise<PackageSolutionOption[]> {
     try {
       const response = await window.dataverseAPI.queryData(
-        "solutions?$select=uniquename,friendlyname&$filter=ismanaged eq false and isvisible eq true&$expand=publisherid($select=customizationprefix)&$orderby=friendlyname",
+        "solutions?$select=solutionid,uniquename,friendlyname&$filter=ismanaged eq false and isvisible eq true and uniquename ne 'Default'&$expand=publisherid($select=customizationprefix)&$orderby=friendlyname",
         "primary",
       );
-      const options = (response.value as Record<string, unknown>[])
-        .map((s) => {
-          const uniquename = s["uniquename"] as string;
-          const publisher = s["publisherid"] as Record<string, unknown> | null | undefined;
-          return {
-            uniquename,
-            friendlyname: (s["friendlyname"] as string) || uniquename,
-            prefix: (publisher?.["customizationprefix"] as string | undefined) ?? "",
-            isDefault: uniquename === "Default",
-          };
-        })
-        .filter((s) => s.prefix);
-      return [...options.filter((s) => s.isDefault), ...options.filter((s) => !s.isDefault)];
+      return (response.value as Record<string, unknown>[]).map((s) => {
+        const publisher = s["publisherid"] as Record<string, unknown> | null | undefined;
+        const uniquename = s["uniquename"] as string;
+        return {
+          solutionid: s["solutionid"] as string,
+          uniquename,
+          friendlyname: (s["friendlyname"] as string) || uniquename,
+          prefix: (publisher?.["customizationprefix"] as string | undefined) ?? "",
+        };
+      });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to fetch solutions: ${msg}`);
     }
   }
 
-  async updatePackage(packageId: string, version: string, content?: string): Promise<void> {
+  /** Uploads new content for a package. Like the Plugin Registration tool, only the content is sent. */
+  async updatePackage(packageId: string, content: string): Promise<void> {
     try {
-      const payload: Record<string, unknown> = { version };
-      if (content) payload["content"] = content;
-      await window.dataverseAPI.update("pluginpackage", packageId, payload);
+      await window.dataverseAPI.update("pluginpackage", packageId, { content });
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to update package: ${msg}`);
