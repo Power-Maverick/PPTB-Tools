@@ -9,7 +9,7 @@ import { OperationSelector } from "./components/OperationSelector";
 import { PreviewData } from "./components/PreviewData";
 import { AutoMappingResult, DataverseEntity, FieldMapping, LookupMapping, MigrationConfig, MigrationOperation, MigrationProgress, PreviewRecord } from "./models/interfaces";
 import "./styles/App.css";
-import { DataverseClient } from "./utils/DataverseClient";
+import { DataverseClient, type RecordPage } from "./utils/DataverseClient";
 import { isReferenceFieldType } from "./utils/fieldUtils";
 import { MigrationEngine } from "./utils/MigrationEngine";
 import { assertConnectionsUnchanged, getUnavailablePlaylistConnections, resolveMigrationConnections } from "./utils/connections";
@@ -53,6 +53,7 @@ function App() {
     // Preview
     const [showPreview, setShowPreview] = useState<boolean>(false);
     const [previewRecords, setPreviewRecords] = useState<PreviewRecord[]>([]);
+    const [previewHasMore, setPreviewHasMore] = useState<boolean>(false);
     const [loadingPreview, setLoadingPreview] = useState<boolean>(false);
 
     // Migration progress
@@ -365,19 +366,18 @@ function App() {
                 selectFields.push(selectedEntity.primaryNameAttribute);
             }
 
-            let sourceRecords: any[];
+            let sourcePage: RecordPage;
 
             if (filterType === "fetchxml" && filterQuery) {
                 // Use FetchXML query
-                sourceRecords = await client.queryRecordsWithFetchXml(filterQuery);
+                sourcePage = await client.queryRecordsWithFetchXml(filterQuery);
             } else {
                 // Use OData query
-                sourceRecords = await client.queryRecords(
+                sourcePage = await client.queryRecordPage(
                     selectedEntity.logicalName,
                     selectFields,
                     filterQuery || undefined,
                     undefined,
-                    100, // Limit preview to 100 records
                     selectedEntity.entitySetName,
                 );
             }
@@ -386,7 +386,7 @@ function App() {
             // renders cells using the bare logical name. Copy the value so both keys are present.
             const enabledLookupFields = fieldMappings.filter((m) => m.isEnabled && isReferenceFieldType(m.fieldType)).map((m) => m.sourceField);
 
-            const preview: PreviewRecord[] = sourceRecords.map((record) => {
+            const preview: PreviewRecord[] = sourcePage.records.map((record) => {
                 const normalizedData = { ...record };
                 for (const fieldName of enabledLookupFields) {
                     const odataKey = `_${fieldName}_value`;
@@ -406,6 +406,7 @@ function App() {
 
             if (revision !== connectionRevision.current) return;
             setPreviewRecords(preview);
+            setPreviewHasMore(sourcePage.hasMore);
             setShowPreview(true);
         } catch (error: any) {
             if (revision === connectionRevision.current) setError(`Failed to load preview: ${error.message}`);
@@ -1114,6 +1115,7 @@ function App() {
                 {showPreview && selectedEntity && (
                     <PreviewData
                         previewRecords={previewRecords}
+                        hasMore={previewHasMore}
                         selectedFields={fieldMappings.filter((m) => m.isEnabled).map((m) => m.sourceField)}
                         fields={selectedEntity.fields}
                         onClose={() => setShowPreview(false)}
