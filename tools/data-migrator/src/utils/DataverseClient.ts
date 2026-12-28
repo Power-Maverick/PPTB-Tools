@@ -15,6 +15,13 @@ function extractLabel(value: any): string | undefined {
     return value?.UserLocalizedLabel?.Label || value?.LocalizedLabels?.[0]?.Label || value?.Label?.UserLocalizedLabel?.Label || value?.Label?.LocalizedLabels?.[0]?.Label || undefined;
 }
 
+/** One page of records. Dataverse returns up to 5,000 rows per page for standard tables. */
+export interface RecordPage {
+    records: any[];
+    /** The query matches more records than this page holds. */
+    hasMore: boolean;
+}
+
 /**
  * Client for interacting with Dataverse using PPTB API
  */
@@ -128,7 +135,14 @@ export class DataverseClient {
     /**
      * Query records from an entity
      */
-    async queryRecords(entityLogicalName: string, selectFields: string[], filterQuery?: string, orderBy?: string, top?: number, entitySetName?: string): Promise<any[]> {
+    async queryRecords(entityLogicalName: string, selectFields: string[], filterQuery?: string, orderBy?: string): Promise<any[]> {
+        return (await this.queryRecordPage(entityLogicalName, selectFields, filterQuery, orderBy)).records;
+    }
+
+    /**
+     * Query the first page of records from an entity
+     */
+    async queryRecordPage(entityLogicalName: string, selectFields: string[], filterQuery?: string, orderBy?: string, entitySetName?: string): Promise<RecordPage> {
         try {
             const metadata = entitySetName ? null : await window.dataverseAPI.getEntityMetadata(entityLogicalName, true, ["EntitySetName"], this.connectionTarget);
             const resolvedEntitySetName = entitySetName || metadata?.EntitySetName;
@@ -146,12 +160,8 @@ export class DataverseClient {
                 query += `&$orderby=${orderBy}`;
             }
 
-            if (top) {
-                query += `&$top=${top}`;
-            }
-
-            const response = await window.dataverseAPI.queryData(query, this.connectionTarget);
-            return response.value || [];
+            const response: Record<string, any> = await window.dataverseAPI.queryData(query, this.connectionTarget);
+            return { records: response.value || [], hasMore: Boolean(response["@odata.nextLink"]) };
         } catch (error: any) {
             console.error(`Failed to query records from ${entityLogicalName}:`, error);
             throw new Error(`Failed to query records: ${error.message}`);
@@ -159,12 +169,12 @@ export class DataverseClient {
     }
 
     /**
-     * Query records using FetchXML
+     * Query the first page of records using FetchXML
      */
-    async queryRecordsWithFetchXml(fetchXml: string): Promise<any[]> {
+    async queryRecordsWithFetchXml(fetchXml: string): Promise<RecordPage> {
         try {
-            const response = await window.dataverseAPI.fetchXmlQuery(fetchXml, this.connectionTarget);
-            return response.value || [];
+            const response: Record<string, any> = await window.dataverseAPI.fetchXmlQuery(fetchXml, this.connectionTarget);
+            return { records: response.value || [], hasMore: response["@Microsoft.Dynamics.CRM.morerecords"] === true };
         } catch (error: any) {
             console.error("Failed to query records with FetchXML:", error);
             throw new Error(`Failed to query records with FetchXML: ${error.message}`);

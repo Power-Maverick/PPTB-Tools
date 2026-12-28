@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Entity Field Catalog 1.1.7: updated `brace-expansion` 1.1.18 to 1.1.22 (high-severity advisories GHSA-qhr7-859c-m2p7 and GHSA-6j4f-fj2g-mc7p, plus moderate GHSA-q2hr-2g5m-vwhr), and dev-only `vite` 6.4.3 to 6.4.6 (GHSA-587h-7wmj-h5pm and others) and `source-map-js` 1.2.1 to 1.2.3 (GHSA-68fv-2mgg-jv7q) in `npm-shrinkwrap.json`.
 
 ### Fixed
+- Data Migrator 2.0.5: the OData preview, and so the migration, stopped at 100 records. It now loads up to 5,000, as FetchXML filters already did, and warns when more records match (#87).
 - Plugin Registration 1.0.4: registering a plug-in package failed with 0x800608ad ("Export key attribute uniquename for component PluginPackage must start with a valid customization prefix") when the unique name used a publisher prefix other than the Default Solution's. The Register New Package dialog now asks for a solution, suggests a unique name with that solution's publisher prefix, checks the prefix before saving, and creates the package in that solution.
 
 ### Added

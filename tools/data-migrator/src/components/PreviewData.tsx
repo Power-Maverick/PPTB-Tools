@@ -3,6 +3,8 @@ import { PreviewRecord, DataverseField } from "../models/interfaces";
 
 interface PreviewDataProps {
   previewRecords: PreviewRecord[];
+  /** The source has more matching records than the ones loaded here. */
+  hasMore: boolean;
   selectedFields: string[];
   fields: DataverseField[];
   onClose: () => void;
@@ -11,6 +13,7 @@ interface PreviewDataProps {
 
 export function PreviewData({
   previewRecords,
+  hasMore,
   selectedFields,
   fields,
   onClose,
@@ -87,6 +90,11 @@ export function PreviewData({
               ? `Use checkboxes to select/deselect records. Selections are preserved as you navigate between pages. Currently viewing page ${currentPage} of ${totalPages}.`
               : "Use checkboxes to select/deselect records before migrating."}
           </p>
+          {hasMore && (
+            <p className="preview-warning-text">
+              ⚠️ Only the first {records.length} records are loaded, and more match. Only loaded records can be migrated: filter the data to migrate the rest in separate runs.
+            </p>
+          )}
           {records.length > recordsPerPage && (
             <p className="preview-warning-text">
               ⚠️ You have {records.length} records. Use pagination below to review and select records from all pages.
